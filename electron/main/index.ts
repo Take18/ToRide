@@ -426,6 +426,22 @@ app.whenReady().then(() => {
     taskService.list().filter((t) => t.status !== 'done').map((t) => t.id)
   )
 
+  // Claude が AskUserQuestion で質問してきたら、回答待ちで止まっていることを知らせる
+  stopHookService.onAskUserQuestion(({ taskId, question, count }) => {
+    const task = taskService.list().find((t) => t.id === taskId)
+    if (!task || task.status === 'done') return
+    const provider = agentRegistry.get(task.agent)
+    const extra = count > 1 ? `（ほか ${count - 1} 問）` : ''
+    notificationService.notify({
+      category: 'question',
+      level: 'warning',
+      title: `${provider.displayName} が質問しています: ${task.title}`,
+      body: question ? `${question}${extra}` : '回答を待っています',
+      navigation: { type: 'task', taskId },
+      urgency: 'critical',
+    })
+  })
+
   const NOTIFY_LEVEL_LABEL: Record<McpUserNotification['level'], string> = {
     info: 'お知らせ',
     question: '入力待ち',
