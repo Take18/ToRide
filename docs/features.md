@@ -77,6 +77,7 @@
   - research: `{branch}` `{prompt}`
   - chore: `{directory}`
 - **Stop Hook**: `~/.claude/hooks/stop.sh` でタスク完了を検知・HTTP通知（設定画面からインストール）
+- **AskUserQuestion Hook**: Claude が AskUserQuestion で質問しようとしたとき、`~/.claude/hooks/toride-ask-user-question.sh`（PreToolUse hook）が ToRide に知らせ、回答待ちの通知を出す。Stop Hook と一緒にインストールする
 - **Status Line Hook**: `~/.claude/statusline.sh` で各APIレスポンス後にコンテキスト使用量をリアルタイム更新（設定画面からインストール）
 - **MCP サーバー**: `create_task` / `list_tasks` / `list_repos` / `update_task` / `delete_task` / `dismiss_pr` / `list_dismissed_prs` / `start_task` / `list_dev_servers` / `start_dev_server` / `stop_dev_server` / `get_dev_server_log` / `notify_user` / `get_rotation_status` / `get_task_latest_message` / `send_to_task` / `read_messages` / `ask_user` / `list_pending_decisions` / `answer_decision` / `resolve_decision` / `list_notifications` ツールを公開（設定画面からインストール、`~/.claude/settings.json` に自動登録）
   - `start_task` は `launchMode` パラメータで起動モードを指定可能
@@ -138,7 +139,7 @@
 - **既読**: 項目ごとの「既読」ボタンと「すべて既読」ボタン。項目本体をクリックすると既読にしたうえで通知クリックと同じ遷移をする
 - **削除**: 項目ごとの「✕」ボタンで個別削除、「履歴を消去」で全削除
 - **終了タスクの自動削除**: タスクが `done` になった / 削除・アーカイブされたら、そのタスクに紐づく通知（`navigation.taskId` 一致）を削除する。起動時にも未完了タスク以外に紐づく通知を掃除する。タスクに紐づかない通知（Devサーバー異常終了など）は対象外
-- **記録対象**: `context`（80%/90%警告）/ `rotation`（保留・停止・中止）/ `devserver`（異常終了）/ `mcp`（`notify_user`）/ `session`（フォルダ信頼確認などで起動プロンプトの注入を待っている）
+- **記録対象**: `context`（80%/90%警告）/ `rotation`（保留・停止・中止）/ `devserver`（異常終了）/ `mcp`（`notify_user`）/ `session`（フォルダ信頼確認などで起動プロンプトの注入を待っている）/ `question`（Claude が AskUserQuestion で回答を待っている）
 - **記録しないもの**: Stop Hook 由来のタスク完了通知、GitHub PR同期・トークンエラー、手動完了時の完了通知
 - **通知OFF時**: `notificationsEnabled = false` でもデスクトップ通知を出さないだけで履歴には残る
 - **保持**: SQLite の `notifications` テーブルに最大200件。超えた分は古い側から削除

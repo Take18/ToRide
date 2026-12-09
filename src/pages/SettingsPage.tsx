@@ -772,7 +772,7 @@ export default function SettingsPage() {
               {hookStatus === null ? (
                 <span className="text-xs text-gray-500">確認中...</span>
               ) : hookStatus.installed && hookStatus.managedByApp && hookStatus.registeredInSettings && hookStatus.outdated ? (
-                <span className="text-xs text-yellow-400">⚠️ 古い stop.sh です（再インストールすると send_to_task のメッセージを受け取れます）</span>
+                <span className="text-xs text-yellow-400">⚠️ 古い hook です（再インストールすると send_to_task のメッセージ受信と AskUserQuestion の通知が有効になります）</span>
               ) : hookStatus.installed && hookStatus.managedByApp && hookStatus.registeredInSettings ? (
                 <span className="text-xs text-green-400">✅ インストール済み・settings.json 登録済み</span>
               ) : hookStatus.installed && hookStatus.managedByApp && !hookStatus.registeredInSettings ? (

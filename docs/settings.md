@@ -33,5 +33,6 @@
 | 項目 | ファイル | 説明 |
 |---|---|---|
 | Stop Hook | `~/.claude/hooks/stop.sh` | タスク完了時にHTTP通知を送信。受信箱にメッセージがあれば応答で受け取って claude に渡す |
+| AskUserQuestion Hook | `~/.claude/hooks/toride-ask-user-question.sh` | `hooks.PreToolUse`（matcher: `AskUserQuestion`）に登録。質問の内容を ToRide に送り、回答待ちの通知を出す。Stop Hook と一緒にインストール・アンインストールする |
 | Status Line Hook | `~/.claude/statusline.sh` | 各APIレスポンス後にコンテキスト使用量を更新 |
 | MCP Server | `~/.claude/settings.json` の `mcpServers` | Claude Codeからタスク操作を可能にする |
