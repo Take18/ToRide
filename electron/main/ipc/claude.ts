@@ -25,6 +25,9 @@ function buildOrchestratePrompt(taskId: string, systemPrompt: string, mission?: 
     `- **計画・進捗**: \`${memoryDir}/plan.md\` に作成したタスクIDや進捗状況を記録する`,
     `- **タスク完了後**: 各サブタスクの prompt に「完了後に \`${memoryDir}/[タスクID]_result.md\` へ実施内容・成果物・次タスクへの引き継ぎ事項を保存すること」を含める`,
     `- **次タスク起動前**: 前タスクの result ファイルを読んで内容を確認し、引き継ぎ情報を次のプロンプトに含める`,
+    '',
+    '## レポートへの紐付け',
+    `create_task でサブタスクを作るときは、parentTaskId に自分のタスクID \`${taskId}\` を必ず渡してください。レポートで、サブタスクの実行時間と利用コストをこの施策に集計します。`,
   ].join('\n')
   const fullPrompt = systemPrompt + memorySection
   return mission ? `${fullPrompt}\n\n---\n\nミッション:\n${mission}` : fullPrompt

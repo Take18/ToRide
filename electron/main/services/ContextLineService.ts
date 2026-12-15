@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { homedir } from 'os'
-import type { ContextInfo } from '../../../src/types/ipc'
+import type { AgentUsageUpdate, ContextInfo } from '../../../src/types/ipc'
 import type { LocalHttpServer } from './LocalHttpServer'
 
 export type PrInfo = { taskId: string; prUrl: string; prNumber: number }
@@ -27,11 +27,16 @@ curl -s --max-time 2 -X POST "http://127.0.0.1:$PORT/context-update" \\
   -d "{\\"taskId\\":\\"$TASK_ID\\",\\"data\\":$INPUT}" > /dev/null 2>&1 || true
 `
 
+function numberOrNull(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
+}
+
 type ClaudeSettings = { statusLine?: unknown; [key: string]: unknown }
 
 export class ContextLineService {
   private contextCallbacks = new Set<(info: ContextInfo) => void>()
   private prCallbacks = new Set<(info: PrInfo) => void>()
+  private usageCallbacks = new Set<(usage: AgentUsageUpdate) => void>()
 
   constructor(localServer: LocalHttpServer) {
     localServer.addRoute('/context-update', (body, res) => {
@@ -39,7 +44,15 @@ export class ContextLineService {
         const { taskId, data } = JSON.parse(body) as {
           taskId?: string
           data?: {
-            context_window?: { used_percentage?: number; context_window_size?: number }
+            session_id?: string
+            model?: { id?: string }
+            context_window?: {
+              used_percentage?: number
+              context_window_size?: number
+              total_input_tokens?: number
+              total_output_tokens?: number
+            }
+            cost?: { total_cost_usd?: number; total_api_duration_ms?: number }
             pr?: { url?: string; number?: number }
           }
         }
@@ -56,6 +69,28 @@ export class ContextLineService {
           if (pr?.url && pr?.number) {
             for (const cb of this.prCallbacks) cb({ taskId, prUrl: pr.url, prNumber: pr.number })
           }
+
+          // 推定費用と API 待ち時間はセッションの累計。レポートでセッションごとに最新値で置き換える
+          if (data?.session_id) {
+            const usage: AgentUsageUpdate = {
+              taskId,
+              agent: 'claude',
+              sessionKey: data.session_id,
+              model: data.model?.id,
+              costUsd: numberOrNull(data.cost?.total_cost_usd),
+              activeMs: numberOrNull(data.cost?.total_api_duration_ms),
+              inputTokens: numberOrNull(cw?.total_input_tokens),
+              outputTokens: numberOrNull(cw?.total_output_tokens),
+              resetAware: true,
+            }
+            for (const cb of this.usageCallbacks) {
+              try {
+                cb(usage)
+              } catch (e) {
+                console.error('[ContextLineService] usage callback failed:', e)
+              }
+            }
+          }
         }
 
         res.writeHead(200)
@@ -70,6 +105,11 @@ export class ContextLineService {
   onContextUpdate(cb: (info: ContextInfo) => void): () => void {
     this.contextCallbacks.add(cb)
     return () => this.contextCallbacks.delete(cb)
+  }
+
+  onUsage(cb: (usage: AgentUsageUpdate) => void): () => void {
+    this.usageCallbacks.add(cb)
+    return () => this.usageCallbacks.delete(cb)
   }
 
   onPrDetected(cb: (info: PrInfo) => void): () => void {

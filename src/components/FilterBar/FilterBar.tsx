@@ -124,6 +124,12 @@ export default function FilterBar({
         </div>
       )}
       <button
+        onClick={() => window.api.report.openWindow()}
+        className="px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-sm text-gray-300"
+      >
+        レポート
+      </button>
+      <button
         onClick={() => navigate('/archive')}
         className="px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-sm text-gray-300"
       >

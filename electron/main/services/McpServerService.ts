@@ -95,6 +95,7 @@ const summarizeTask = (
   if (task.pane) out.pane = task.pane
   if (task.repoId) out.repoId = task.repoId
   if (task.depends_on) out.depends_on = task.depends_on
+  if (task.parentTaskId) out.parentTaskId = task.parentTaskId
 
   if (opts.detail) {
     // タスクを識別・操作するのに要るタイプ固有フィールドだけ。プロンプト系は含めない
@@ -201,6 +202,12 @@ export class McpServerService {
                 output: { type: 'string', description: '出力先パス（type が design の場合は必須）' },
                 directory: { type: 'string', description: '作業ディレクトリ（type が chore の場合は必須）' },
                 depends_on: { type: 'string', description: '依存するタスクの ID。指定したタスクが完了するまでこのタスクを開始できない' },
+                parentTaskId: {
+                  type: 'string',
+                  description:
+                    '起票したオーケストレーションのタスクID。orchestrate タスクからサブタスクを作るときは、自分のタスクID（環境変数 TORIDE_TASK_ID）を必ず渡す。' +
+                    'レポートで、サブタスクの実行時間と利用コストを親の施策に集計するのに使う',
+                },
                 agent: {
                   type: 'string',
                   enum: ['claude', 'codex'],
