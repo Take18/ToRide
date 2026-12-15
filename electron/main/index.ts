@@ -194,7 +194,7 @@ function createWindow(): void {
   loadRenderer(mainWindow)
 }
 
-// 施策レポートは進行管理のボードと分けて別窓で開く。開いていれば前面に出すだけにする
+// レポートは進行管理のボードと分けて別窓で開く。開いていれば前面に出すだけにする
 function openReportWindow(): void {
   if (reportWindow && !reportWindow.isDestroyed()) {
     if (reportWindow.isMinimized()) reportWindow.restore()
@@ -205,7 +205,7 @@ function openReportWindow(): void {
     width: 1100,
     height: 760,
     show: false,
-    title: '施策レポート',
+    title: 'レポート',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false
@@ -359,7 +359,7 @@ app.whenReady().then(() => {
     (input) => notificationService.notify(input)
   )
   claudeService.attachContextSource(transcriptContextService)
-  // 施策レポート用の利用量。Claude は statusline、Codex は rollout ファイルから届く
+  // レポート用の利用量。Claude は statusline、Codex は rollout ファイルから届く
   const usageService = new UsageService(db, {
     listTasks: () => taskService.list(),
     listArchived: () => taskService.listArchived(),
@@ -382,6 +382,7 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('report:get', () => usageService.buildReport())
   ipcMain.handle('report:open-window', () => openReportWindow())
+  ipcMain.handle('report:link-targets', (_, excludeId?: string) => usageService.listLinkTargets(excludeId))
   contextLineService.onPrDetected(({ taskId, prUrl }) => {
     try {
       // reviewタスクはレビュー対象PRをurlに持つため、検知したPRを紐付けない

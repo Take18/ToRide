@@ -206,7 +206,7 @@ export class McpServerService {
                   type: 'string',
                   description:
                     '起票したオーケストレーションのタスクID。orchestrate タスクからサブタスクを作るときは、自分のタスクID（環境変数 TORIDE_TASK_ID）を必ず渡す。' +
-                    '施策レポートで、サブタスクの実行時間と利用コストを親の施策に集計するのに使う',
+                    'レポートで、サブタスクの実行時間と利用コストを親の施策に集計するのに使う',
                 },
                 agent: {
                   type: 'string',

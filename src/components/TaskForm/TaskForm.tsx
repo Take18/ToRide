@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import type { TaskType, RuntimeTask, ReviewTask, RotationConfig } from '../../types/task'
-import type { AgentId, AgentInfo, AppSettings, RepoConfig } from '../../types/ipc'
+import type { AgentId, AgentInfo, AppSettings, RepoConfig, ReportLinkTarget } from '../../types/ipc'
 import { DEFAULT_AGENT_ID, resolveDefaultAgent } from '../../utils/agent'
 import type { TicketProviderMeta } from '../../types/plugin'
 import { useTaskStore } from '../../stores/taskStore'
@@ -23,6 +23,7 @@ const INITIAL_FORM = {
   ticket: '',
   prompt: '',
   depends_on: '',
+  parentTaskId: '',
   url: '',
   output: '',
   directory: '',
@@ -40,6 +41,7 @@ function taskToForm(task: RuntimeTask) {
     title: task.title,
     repoId: task.repoId ?? '',
     depends_on: task.depends_on ?? '',
+    parentTaskId: task.parentTaskId ?? '',
     branch: 'branch' in task ? (task.branch ?? '') : '',
     baseBranch: ('baseBranch' in task ? (task.baseBranch ?? '') : '') as string,
     ticket: 'ticket' in task ? (task.ticket ?? '') : '',
@@ -68,6 +70,7 @@ export default function TaskForm({ isOpen, onClose, editTask }: Props) {
   // PR URL から取得した際の prStatus（作成時にそのまま保存してバッジを即時表示する）
   const [fetchedPrStatus, setFetchedPrStatus] = useState('')
   const [providers, setProviders] = useState<TicketProviderMeta[]>([])
+  const [linkTargets, setLinkTargets] = useState<ReportLinkTarget[]>([])
   const [agents, setAgents] = useState<AgentInfo[]>([])
   const [agentSettings, setAgentSettings] = useState<Pick<AppSettings, 'defaultAgentId' | 'agentDefaults'> | null>(null)
   // 新規作成でエージェントを手で選んだら、タイプを変えても既定値で上書きしない
@@ -197,6 +200,7 @@ export default function TaskForm({ isOpen, onClose, editTask }: Props) {
         loadBranches(repoId, allRepos)
       })
       window.api.ticket.providers().then(setProviders).catch(() => setProviders([]))
+      window.api.report.linkTargets(editTask?.id).then(setLinkTargets).catch(() => setLinkTargets([]))
     }
   }, [isOpen, editTask])  // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -298,6 +302,7 @@ export default function TaskForm({ isOpen, onClose, editTask }: Props) {
         agent: form.agent,
         ...(form.type !== 'chore' ? { repoId: form.repoId || undefined } : {}),
         depends_on: form.depends_on || undefined,
+        parentTaskId: form.parentTaskId || undefined,
         prompt: form.prompt || undefined,
         branch: form.branch || undefined,
         baseBranch: form.baseBranch || undefined,
@@ -320,6 +325,7 @@ export default function TaskForm({ isOpen, onClose, editTask }: Props) {
         pane: '',
         status: 'will_do' as const,
         ...(form.depends_on ? { depends_on: form.depends_on } : {}),
+        ...(form.parentTaskId ? { parentTaskId: form.parentTaskId } : {}),
         ...(form.images.length > 0 ? { images: form.images } : {}),
         ...(buildRotation() ? { rotation: buildRotation() } : {})
       }
@@ -379,6 +385,12 @@ export default function TaskForm({ isOpen, onClose, editTask }: Props) {
   const dependsOnOptions = form.type !== 'chore' && form.repoId
     ? tasks.filter((t) => t.id !== editTask?.id && t.repoId === form.repoId)
     : tasks.filter((t) => t.id !== editTask?.id)
+
+  const initiativeTargets = linkTargets.filter((t) => t.isInitiative)
+  const otherTargets = linkTargets.filter((t) => !t.isInitiative)
+  // 今の紐付け先が候補に無い（紐付け先自体がどこかに紐付いている等）ときも、選択が消えないよう残す
+  const currentParentMissing = !!form.parentTaskId && !linkTargets.some((t) => t.taskId === form.parentTaskId)
+  const linkLabel = (t: ReportLinkTarget) => `[${t.type}] ${t.title}${t.archived ? '（アーカイブ済み）' : ''}`
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60">
@@ -764,6 +776,40 @@ export default function TaskForm({ isOpen, onClose, editTask }: Props) {
                   </option>
                 ))}
               </select>
+            </div>
+
+            {/* Report link */}
+            <div>
+              <label className={labelClass}>レポートの紐付け先</label>
+              <select
+                value={form.parentTaskId}
+                onChange={(e) => set('parentTaskId', e.target.value)}
+                className={inputClass}
+              >
+                <option value="">なし</option>
+                {currentParentMissing && <option value={form.parentTaskId}>（現在の紐付け先）</option>}
+                {initiativeTargets.length > 0 && (
+                  <optgroup label="施策">
+                    {initiativeTargets.map((t) => (
+                      <option key={t.taskId} value={t.taskId}>
+                        {linkLabel(t)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {otherTargets.length > 0 && (
+                  <optgroup label="その他のタスク">
+                    {otherTargets.map((t) => (
+                      <option key={t.taskId} value={t.taskId}>
+                        {linkLabel(t)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+              <p className="mt-1 text-[11px] text-gray-500">
+                選んだタスクの施策に、このタスクの実行時間と推定コストを合算する。オーケストレーション同士もまとめられる
+              </p>
             </div>
           </div>
 

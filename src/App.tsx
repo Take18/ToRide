@@ -21,7 +21,7 @@ export default function App() {
     })
   }, [navigate, openTerminal, openDevServerLog])
 
-  // 施策レポートは別窓で開く。ボード用の背景やターミナルは載せない
+  // レポートは別窓で開く。ボード用の背景やターミナルは載せない
   if (location.pathname === '/report') return <ReportPage />
 
   return (

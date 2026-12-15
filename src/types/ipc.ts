@@ -238,7 +238,7 @@ export type TerminalDataEvent = {
 }
 
 // Context parsed from Claude output
-// エージェントの利用量（セッション単位の累計値）。施策レポートの集計に使う
+// エージェントの利用量（セッション単位の累計値）。レポートの集計に使う
 // 値が取れない項目は null。$0 と区別して「未計測」と表示するため 0 で埋めない
 export type AgentUsageUpdate = {
   taskId: string
@@ -258,7 +258,7 @@ export type AgentUsageUpdate = {
   resetAware: boolean
 }
 
-// 施策レポートの集計値。costUsd は計測できた分の合計で、未計測の分は unmeasured に数える
+// レポートの集計値。costUsd は計測できた分の合計で、未計測の分は unmeasured に数える
 export type UsageTotals = {
   costUsd: number
   /** 金額が取れなかったタスク数（記録なし・金額なしのセッションを含む） */
@@ -284,14 +284,26 @@ export type ReportTaskRow = {
   usage: (UsageTotals & { sessions: number }) | null
 }
 
+// タスク作成・編集時に選べるレポートの紐付け先
+export type ReportLinkTarget = {
+  taskId: string
+  title: string
+  type: string
+  archived: boolean
+  /** すでにレポートに出ている（オーケストレーションか、紐付いたタスクがある） */
+  isInitiative: boolean
+}
+
 export type InitiativeReport = {
   taskId: string
   title: string
   status: string
   archived: boolean
   startedAt: string | null
-  /** 完了していなければ null（経過時間は現在時刻まで） */
+  /** 完了時刻。進行中か、完了時刻の記録がなければ null */
   completedAt: string | null
+  /** 親が未完了か、紐付いたタスクに実行中のものがある */
+  ongoing: boolean
   byAgent: ReportAgentRow[]
   tasks: ReportTaskRow[]
 }
@@ -398,9 +410,10 @@ export type IpcChannels = {
   'notifications:delete': [string, void]
   'notifications:clear': [void, void]
 
-  // 施策レポート
+  // レポート
   'report:get': [void, InitiativeReport[]]
   'report:open-window': [void, void]
+  'report:link-targets': [string | undefined, ReportLinkTarget[]]
 
   // MCP Server
   'mcp:status': [void, { installed: boolean; url: string }]
@@ -547,5 +560,6 @@ export type WindowApi = {
   report: {
     get: () => Promise<InitiativeReport[]>
     openWindow: () => Promise<void>
+    linkTargets: (excludeId?: string) => Promise<ReportLinkTarget[]>
   }
 }

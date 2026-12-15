@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AgentId, InitiativeReport, ReportAgentRow, ReportTaskRow, UsageTotals } from '../types/ipc'
 
-// 別窓で開く施策レポート。オーケストレーション（施策）ごとに、経過時間・AI の実行時間・推定コストを
+// 別窓で開くレポート。オーケストレーション（施策）ごとに、経過時間・AI の実行時間・推定コストを
 // Claude / Codex に分けて出す。ボードは進行管理に絞るため、ここにだけ集計を置く
 const REFRESH_INTERVAL_MS = 15_000
 
@@ -25,8 +25,10 @@ function formatTokens(n: number): string {
 
 function elapsedMs(report: InitiativeReport, now: number): number | null {
   if (!report.startedAt) return null
-  const end = report.completedAt ? Date.parse(report.completedAt) : now
-  return Math.max(0, end - Date.parse(report.startedAt))
+  if (report.ongoing) return Math.max(0, now - Date.parse(report.startedAt))
+  // 完了しているが完了時刻の記録がない（記録を始める前に完了した）施策は、経過時間を出せない
+  if (!report.completedAt) return null
+  return Math.max(0, Date.parse(report.completedAt) - Date.parse(report.startedAt))
 }
 
 /** 金額は計測できた分の合計。取れなかった分は $0 にせず「未計測」と並べる */
@@ -78,7 +80,7 @@ function TaskBreakdown({ tasks }: { tasks: ReportTaskRow[] }) {
             <td className="py-1.5 pr-2">
               <span className="text-gray-200">{t.title}</span>
               <span className="ml-2 text-xs text-gray-500">
-                {t.isRoot ? '施策本体' : t.type}
+                {t.isRoot ? `${t.type}・施策本体` : t.type}
                 {t.archived ? '・アーカイブ済み' : ''}
               </span>
             </td>
@@ -126,9 +128,10 @@ export default function ReportPage() {
   }, [load])
 
   return (
-    <div className="min-h-screen bg-gray-900 text-gray-100 p-6">
+    // body は overflow: hidden（ボードの都合）なので、この画面は自分でスクロールさせる
+    <div className="h-screen overflow-y-auto bg-gray-900 text-gray-100 p-6">
       <div className="flex items-center justify-between mb-2">
-        <h1 className="text-lg font-semibold">施策レポート</h1>
+        <h1 className="text-lg font-semibold">レポート</h1>
         <button
           onClick={load}
           className="px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-sm text-gray-300"
@@ -137,6 +140,7 @@ export default function ReportPage() {
         </button>
       </div>
       <p className="text-xs text-gray-500 mb-5 leading-relaxed">
+        タスクの作成・編集画面の「レポートの紐付け先」で、複数のオーケストレーションや通常のタスクを1つの施策にまとめられる。
         経過時間は施策の開始から完了まで（レビュー・判断待ちを含む）。AI実行時間は Claude が API 待ち時間、Codex
         がターンの実行時間（ツール実行を含む）で、並列に動くと合計が経過時間を超えることがある。推定コストは Claude Code
         の推定額で、実際の請求額ではない。Codex は金額が取れないため、トークン数と「未計測」を出す。
@@ -145,7 +149,7 @@ export default function ReportPage() {
       {reports === null && <p className="text-sm text-gray-500">読み込み中...</p>}
       {reports?.length === 0 && (
         <p className="text-sm text-gray-500">
-          orchestrate タスクがまだありません。オーケストレータが parentTaskId を付けて起票したサブタスクが、ここで施策ごとにまとまります。
+          施策がまだありません。orchestrate タスクと、ほかのタスクが紐付いたタスクが施策としてここに出ます。
         </p>
       )}
 
@@ -165,13 +169,16 @@ export default function ReportPage() {
                     <span className="font-medium">{r.title}</span>
                     <span className="ml-2 text-xs text-gray-500">
                       {STATUS_LABEL[r.status] ?? r.status}
-                      {r.archived ? '・アーカイブ済み' : ''}・{r.tasks.length - 1}サブタスク
+                      {r.archived ? '・アーカイブ済み' : ''}・紐付き{r.tasks.length - 1}件
                     </span>
                   </div>
                   <div className="text-sm whitespace-nowrap">
                     <span className="text-xs text-gray-500 mr-2">経過</span>
                     {elapsed == null ? '—' : formatDuration(elapsed)}
-                    {!r.completedAt && <span className="text-xs text-gray-500 ml-1">（進行中）</span>}
+                    {r.ongoing && <span className="text-xs text-gray-500 ml-1">（進行中）</span>}
+                    {!r.ongoing && elapsed == null && (
+                      <span className="text-xs text-gray-500 ml-1">（完了時刻の記録なし）</span>
+                    )}
                   </div>
                 </div>
                 <div className="mt-2 pl-5 space-y-1">

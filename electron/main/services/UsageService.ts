@@ -4,6 +4,7 @@ import type {
   AgentId,
   AgentUsageUpdate,
   InitiativeReport,
+  ReportLinkTarget,
   ReportAgentRow,
   ReportTaskRow,
   UsageTotals,
@@ -105,7 +106,35 @@ export class UsageService {
     }
   }
 
-  buildReport(): InitiativeReport[] {
+  /**
+   * レポートの紐付け先の候補。親を持たないタスク（生きているものと、施策になっているアーカイブ済みのもの）。
+   * excludeId を渡すと、そのタスクと子孫を除く（自分の子孫を親にすると循環して集計から消えるため）
+   */
+  listLinkTargets(excludeId?: string): ReportLinkTarget[] {
+    const { byId, children } = this.loadTaskTree()
+    const excluded = new Set<string>()
+    if (excludeId) {
+      const walk = (id: string): void => {
+        if (excluded.has(id)) return
+        excluded.add(id)
+        for (const c of children.get(id) ?? []) walk(c.id)
+      }
+      walk(excludeId)
+    }
+    return [...byId.values()]
+      .filter((t) => !excluded.has(t.id) && !hasParent(t, byId))
+      .filter((t) => !t.archived || isInitiativeRoot(t, children))
+      .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+      .map((t) => ({
+        taskId: t.id,
+        title: t.title,
+        type: t.type,
+        archived: t.archived,
+        isInitiative: isInitiativeRoot(t, children),
+      }))
+  }
+
+  private loadTaskTree(): { byId: Map<string, TaskLike>; children: Map<string, TaskLike[]> } {
     const tasks: TaskLike[] = [
       ...this.deps.listTasks().map((t) => ({ ...t, archived: false })),
       // 復元済みのアーカイブと重複しないよう、生きているタスクを優先する
@@ -121,13 +150,16 @@ export class UsageService {
       list.push(t)
       children.set(t.parentTaskId, list)
     }
+    return { byId, children }
+  }
 
+  buildReport(): InitiativeReport[] {
+    const { byId, children } = this.loadTaskTree()
     const usageByTask = this.loadUsage()
     const timeline = this.loadTimeline()
 
-    const roots = [...byId.values()].filter(
-      (t) => t.type === 'orchestrate' && !(t.parentTaskId && byId.has(t.parentTaskId))
-    )
+    // 親を持たないタスクのうち、オーケストレーションか、ほかのタスクが紐付いているものを施策とする
+    const roots = [...byId.values()].filter((t) => !hasParent(t, byId) && isInitiativeRoot(t, children))
 
     const reports = roots.map((root) => {
       // 子のオーケストレーションが孫を起票することもあるので子孫まで辿る
@@ -176,8 +208,17 @@ export class UsageService {
         .map((t) => timeline.get(t.id)?.started_at ?? null)
         .filter((s): s is string => !!s)
       const startedAt = starts.length > 0 ? starts.sort()[0] : (root.created_at ?? null)
-      const completedAt =
-        root.status === 'done' ? (timeline.get(root.id)?.completed_at ?? root.completedAt ?? null) : null
+      // 複数のオーケストレーションを合算した施策では、親が完了しても紐付けた側が動いていることがある
+      const ongoing = root.status !== 'done' || members.some((t) => t.status === 'doing')
+      let completedAt: string | null = null
+      if (!ongoing) {
+        const ends = members
+          .filter((t) => t.status === 'done')
+          .map((t) => timeline.get(t.id)?.completed_at ?? t.completedAt ?? null)
+          .filter((e): e is string => !!e)
+          .sort()
+        completedAt = ends.length > 0 ? ends[ends.length - 1] : null
+      }
 
       return {
         taskId: root.id,
@@ -186,6 +227,7 @@ export class UsageService {
         archived: root.archived,
         startedAt,
         completedAt,
+        ongoing,
         byAgent: [...agents.values()].sort((a, b) => a.agent.localeCompare(b.agent)),
         tasks: taskRows,
       }
@@ -219,6 +261,14 @@ export class UsageService {
       .all() as Array<{ task_id: string; started_at: string | null; completed_at: string | null }>
     return new Map(rows.map((r) => [r.task_id, r]))
   }
+}
+
+function hasParent(t: TaskLike, byId: Map<string, TaskLike>): boolean {
+  return !!t.parentTaskId && t.parentTaskId !== t.id && byId.has(t.parentTaskId)
+}
+
+function isInitiativeRoot(t: TaskLike, children: Map<string, TaskLike[]>): boolean {
+  return t.type === 'orchestrate' || (children.get(t.id)?.length ?? 0) > 0
 }
 
 function emptyTotals(): UsageTotals {

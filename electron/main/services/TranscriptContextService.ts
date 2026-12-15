@@ -24,7 +24,7 @@ type Watch = {
   usage: UsageState
 }
 
-// 施策レポート用の累計。ファイルを頭から読み直すたびに作り直すので、値は常にファイル全体の累計になる
+// レポート用の累計。ファイルを頭から読み直すたびに作り直すので、値は常にファイル全体の累計になる
 type UsageState = {
   model?: string
   inputTokens?: number

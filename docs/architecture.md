@@ -45,7 +45,7 @@ electron/
       DismissedPrService.ts # レビュー依頼PRのdismiss・URL正規化
       ImageStore.ts       # タスクに添付した画像の保存
       TaskMessageService.ts # タスク間メッセージ（send_to_task）の受信箱と配送
-      UsageService.ts     # エージェントの利用量・タスクの開始完了時刻の記録と施策レポートの集計
+      UsageService.ts     # エージェントの利用量・タスクの開始完了時刻の記録とレポートの集計
     agents/
       types.ts            # AgentProvider・AgentCapabilities の型
       ClaudeProvider.ts   # claude の起動コマンド組み立て・能力宣言・モデル一覧
@@ -84,7 +84,7 @@ src/
   pages/
     DashboardPage.tsx     # 3カラムKanbanボード
     ArchivePage.tsx       # アーカイブ一覧
-    ReportPage.tsx        # 施策レポート（別窓。施策ごとの経過時間・AI実行時間・推定コスト）
+    ReportPage.tsx        # レポート（別窓。施策ごとの経過時間・AI実行時間・推定コスト）
     SettingsPage.tsx      # 設定画面
   App.tsx / main.tsx
 ```

@@ -90,7 +90,7 @@ export function initDatabase(): Database.Database {
       updated_at TEXT NOT NULL
     );
 
-    -- エージェントの利用量。セッション単位の累計を最新値で上書きする（施策レポート用）。
+    -- エージェントの利用量。セッション単位の累計を最新値で上書きする（レポート用）。
     -- アーカイブでタスク行が消えても集計を残すため tasks への外部キーは張らない。
     -- metrics は項目ごとの { base, raw }（UsageService 参照）
     CREATE TABLE IF NOT EXISTS agent_usage (

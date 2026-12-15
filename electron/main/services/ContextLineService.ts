@@ -70,7 +70,7 @@ export class ContextLineService {
             for (const cb of this.prCallbacks) cb({ taskId, prUrl: pr.url, prNumber: pr.number })
           }
 
-          // 推定費用と API 待ち時間はセッションの累計。施策レポートでセッションごとに最新値で置き換える
+          // 推定費用と API 待ち時間はセッションの累計。レポートでセッションごとに最新値で置き換える
           if (data?.session_id) {
             const usage: AgentUsageUpdate = {
               taskId,
