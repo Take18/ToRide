@@ -47,6 +47,8 @@ export type BaseTask = {
   prompt?: string
   status: TaskStatus
   depends_on?: string
+  // 起票したオーケストレーションのタスクID。施策レポートで親の施策に集計する
+  parentTaskId?: string
   pane: string
   repoId?: string
   title: string

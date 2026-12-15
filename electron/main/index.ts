@@ -40,6 +40,7 @@ import { registerGitHubHandlers, syncReviewPRs } from './ipc/github'
 import { registerTicketHandlers } from './ipc/ticket'
 import { registerNotificationHandlers } from './ipc/notifications'
 import { NotificationService } from './services/NotificationService'
+import { UsageService } from './services/UsageService'
 import type { AgentId, AppSettings } from '../../src/types/ipc'
 
 // GUIアプリとして起動した場合のベースラインPATH拡張（シェルプロファイルが読まれないため）
@@ -54,6 +55,7 @@ protocol.registerSchemesAsPrivileged([
 const registry = new PluginRegistry()
 
 let mainWindow: BrowserWindow | null = null
+let reportWindow: BrowserWindow | null = null
 let devServerServiceInstance: DevServerService | null = null
 let terminalServiceInstance: TerminalService | null = null
 let localHttpServerInstance: LocalHttpServer | null = null
@@ -188,14 +190,45 @@ function createWindow(): void {
     mainWindow?.show()
   })
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
+  attachNavigationGuards(mainWindow)
+  loadRenderer(mainWindow)
+}
+
+// 施策レポートは進行管理のボードと分けて別窓で開く。開いていれば前面に出すだけにする
+function openReportWindow(): void {
+  if (reportWindow && !reportWindow.isDestroyed()) {
+    if (reportWindow.isMinimized()) reportWindow.restore()
+    reportWindow.focus()
+    return
+  }
+  const win = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    show: false,
+    title: '施策レポート',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false
+    }
+  })
+  reportWindow = win
+  win.on('ready-to-show', () => win.show())
+  win.on('closed', () => {
+    if (reportWindow === win) reportWindow = null
+  })
+  attachNavigationGuards(win)
+  loadRenderer(win, '/report')
+}
+
+function attachNavigationGuards(win: BrowserWindow): void {
+  win.webContents.setWindowOpenHandler((details) => {
     if (details.url && details.url !== 'about:blank') {
       shell.openExternal(details.url)
     }
     return { action: 'deny' }
   })
 
-  mainWindow.webContents.on('will-navigate', (event, url) => {
+  win.webContents.on('will-navigate', (event, url) => {
     if (is.dev && url.startsWith(process.env['ELECTRON_RENDERER_URL'] ?? '')) return
     if (!is.dev && url.startsWith('file://')) return
     event.preventDefault()
@@ -203,11 +236,14 @@ function createWindow(): void {
       shell.openExternal(url)
     }
   })
+}
 
+/** route はハッシュルーターのパス（例: '/report'）。省略時はダッシュボード */
+function loadRenderer(win: BrowserWindow, route?: string): void {
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    win.loadURL(route ? `${process.env['ELECTRON_RENDERER_URL']}#${route}` : process.env['ELECTRON_RENDERER_URL'])
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    win.loadFile(join(__dirname, '../renderer/index.html'), route ? { hash: route } : undefined)
   }
 }
 
@@ -323,6 +359,29 @@ app.whenReady().then(() => {
     (input) => notificationService.notify(input)
   )
   claudeService.attachContextSource(transcriptContextService)
+  // 施策レポート用の利用量。Claude は statusline、Codex は rollout ファイルから届く
+  const usageService = new UsageService(db, {
+    listTasks: () => taskService.list(),
+    listArchived: () => taskService.listArchived(),
+  })
+  const recordUsage = (usage: Parameters<UsageService['record']>[0]): void => {
+    try {
+      usageService.record(usage)
+    } catch (err) {
+      console.error('[usageService] record failed:', err)
+    }
+  }
+  contextLineService.onUsage(recordUsage)
+  transcriptContextService.onUsage(recordUsage)
+  taskService.onStatusChange(({ taskId, to }) => {
+    try {
+      usageService.recordStatus(taskId, to)
+    } catch (err) {
+      console.error('[usageService] status record failed:', err)
+    }
+  })
+  ipcMain.handle('report:get', () => usageService.buildReport())
+  ipcMain.handle('report:open-window', () => openReportWindow())
   contextLineService.onPrDetected(({ taskId, prUrl }) => {
     try {
       // reviewタスクはレビュー対象PRをurlに持つため、検知したPRを紐付けない
@@ -675,7 +734,8 @@ app.whenReady().then(() => {
   })
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    // レポート窓だけが残っているときもボードを開き直せるよう、ボードの有無で判定する
+    if (!mainWindow || mainWindow.isDestroyed()) {
       createWindow()
     }
   })

@@ -238,6 +238,64 @@ export type TerminalDataEvent = {
 }
 
 // Context parsed from Claude output
+// エージェントの利用量（セッション単位の累計値）。施策レポートの集計に使う
+// 値が取れない項目は null。$0 と区別して「未計測」と表示するため 0 で埋めない
+export type AgentUsageUpdate = {
+  taskId: string
+  agent: AgentId
+  /** 集計の単位。Claude はセッションID、Codex は rollout ファイルのパス */
+  sessionKey: string
+  model?: string
+  costUsd: number | null
+  /** Claude は API 待ち時間、Codex はターンの実行時間（ツール実行を含む） */
+  activeMs: number | null
+  inputTokens: number | null
+  outputTokens: number | null
+  /**
+   * true のときは、値がプロセスの再起動で 0 に戻る前提で扱う（Claude の statusline）。
+   * 前回より小さい値が来たら、それまでの値を積み上げてから足す
+   */
+  resetAware: boolean
+}
+
+// 施策レポートの集計値。costUsd は計測できた分の合計で、未計測の分は unmeasured に数える
+export type UsageTotals = {
+  costUsd: number
+  /** 金額が取れなかったタスク数（記録なし・金額なしのセッションを含む） */
+  unmeasured: number
+  activeMs: number
+  inputTokens: number
+  outputTokens: number
+}
+
+export type ReportAgentRow = { agent: AgentId; taskCount: number } & UsageTotals
+
+export type ReportTaskRow = {
+  taskId: string
+  title: string
+  type: string
+  status: string
+  agent: AgentId
+  archived: boolean
+  /** 親（施策そのもの）なら true */
+  isRoot: boolean
+  models: string[]
+  /** 記録が1件もなければ null（statusline 未導入や未起動） */
+  usage: (UsageTotals & { sessions: number }) | null
+}
+
+export type InitiativeReport = {
+  taskId: string
+  title: string
+  status: string
+  archived: boolean
+  startedAt: string | null
+  /** 完了していなければ null（経過時間は現在時刻まで） */
+  completedAt: string | null
+  byAgent: ReportAgentRow[]
+  tasks: ReportTaskRow[]
+}
+
 export type ContextInfo = {
   taskId: string
   used: number
@@ -339,6 +397,10 @@ export type IpcChannels = {
   'notifications:markAllRead': [void, void]
   'notifications:delete': [string, void]
   'notifications:clear': [void, void]
+
+  // 施策レポート
+  'report:get': [void, InitiativeReport[]]
+  'report:open-window': [void, void]
 
   // MCP Server
   'mcp:status': [void, { installed: boolean; url: string }]
@@ -481,5 +543,9 @@ export type WindowApi = {
   }
   navigation: {
     onNavigateTo: (callback: (payload: NavigationPayload) => void) => () => void
+  }
+  report: {
+    get: () => Promise<InitiativeReport[]>
+    openWindow: () => Promise<void>
   }
 }

@@ -173,6 +173,18 @@ auto-compact は「圧縮結果がまた履歴に積まれて底が上がる」�
 - **`handoffPath` の解決**: `residentOrchestrator.rotation.handoffPath` → `rotationDefaults.handoffPath` → `~/.toride/handoff/orchestrator.md`（アプリ既定）。`rotationDefaults` に値があるときは起票時に**焼き込まず** `undefined` を載せて `SessionRotationService.resolveConfig` に引かせる（焼き込むと設定画面で変えても起票済みタスクに効かない）。どちらも空のときだけ既定パスを埋め、親ディレクトリを `mkdirSync` する。`handoffPath` が空だと `onContextUpdate` が無音で return するため、ここを空にしない責任は起票側が持つ
 - **ログ**: `[residentOrchestrator] created / skipped / start-failed`。見送りは正常系なので `console.log`。結果は押した人の画面にトーストで返るので、デスクトップ通知は出さない
 
+## 施策レポート
+
+FilterBar の「施策レポート」ボタンで別窓を開き、orchestrate タスク（施策）ごとに経過時間・AI の実行時間・推定コストを出す。ボードは進行管理に絞るため、タスクカードには何も足さない。
+
+- **集計の単位**: 親の orchestrate タスクと、`parentTaskId` で紐づく子孫のタスク。アーカイブ済みのタスクも含める。親をローテーションや再開で起動し直しても、タスクIDが同じなので同じ施策に積み上がる
+- **子タスクの紐づけ**: orchestrate の起動プロンプトに、`create_task` の `parentTaskId` へ自分のタスクIDを渡す指示を入れている。`parentTaskId` のないタスクはどの施策にも集計しない
+- **経過時間**: 親と子孫のうち最も早い開始から、親が `done` になった時刻まで。レビューや判断の待ち時間を含む。`task_runtime` はアプリ起動時に消えるので、開始・完了の時刻は `task_timeline` テーブルに別に残す
+- **AI の実行時間**: Claude は statusline の `cost.total_api_duration_ms`（API 待ち時間）、Codex は rollout ファイルの `task_started` から `task_complete` / `turn_aborted` までの時間（ツール実行を含む）。並列に動くと合計が経過時間を超える
+- **推定コスト**: Claude は statusline の `cost.total_cost_usd`。Claude Code の推定額で、実際の請求額ではない。Codex は rollout に金額がないため、トークン数（`total_token_usage`）だけを記録して「未計測」と表示する。statusline を入れていないなどで記録がないタスクも「未計測」に数え、$0 として扱わない
+- **保存**: `agent_usage` テーブルに、タスクとセッション（Claude はセッションID、Codex は rollout のパス）の組ごとに1行。値はセッションの累計なので、足し込まずに最新値で置き換える。Claude は同じセッションを再開すると累計が 0 から数え直しになることがあるため、前回より小さい値が来たら、それまでの値を積み上げてから足す
+- **表示**: 施策の一覧に Claude / Codex 別の行を出し、クリックで子タスクごとの内訳（エージェント・モデル・実行時間・推定コスト・トークン数）を開く。15秒ごとに読み直す
+
 ## ペイン・開発サーバー・複数リポジトリ
 
 - **ペインステータスサイドバー（左192px）**: リポジトリ名ヘッダーつきグループ表示 / ペインID / パス / 占有状況

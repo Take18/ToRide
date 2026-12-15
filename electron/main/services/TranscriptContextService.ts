@@ -1,6 +1,6 @@
 import fs from 'fs'
 import { StringDecoder } from 'string_decoder'
-import type { ContextInfo } from '../../../src/types/ipc'
+import type { AgentUsageUpdate, ContextInfo } from '../../../src/types/ipc'
 
 // fs.watch の取りこぼしと、SessionStart 時点でまだファイルが無い場合に備えた確認の間隔
 const POLL_INTERVAL_MS = 2000
@@ -21,16 +21,36 @@ type Watch = {
   reading: boolean
   /** 読んでいる間に変更が来たら、読み終えたあともう一度読む */
   dirty: boolean
+  usage: UsageState
 }
 
-type TokenUsage = { total_tokens?: number }
+// 施策レポート用の累計。ファイルを頭から読み直すたびに作り直すので、値は常にファイル全体の累計になる
+type UsageState = {
+  model?: string
+  inputTokens?: number
+  outputTokens?: number
+  /** 終わったターンの実行時間の合計 */
+  closedMs: number
+  /** 実行中のターンの開始時刻 */
+  turnStart?: number
+  /** 最後に見た行の時刻。task_complete が来ないまま次のターンが始まったときの終端に使う */
+  lastTs?: number
+  changed: boolean
+}
+
+type TokenUsage = { total_tokens?: number; input_tokens?: number; output_tokens?: number }
 
 type RolloutLine = {
   type?: string
   payload?: {
     type?: string
+    model?: string
     model_context_window?: number
-    info?: { last_token_usage?: TokenUsage; model_context_window?: number } | null
+    info?: {
+      last_token_usage?: TokenUsage
+      total_token_usage?: TokenUsage
+      model_context_window?: number
+    } | null
   }
 }
 
@@ -39,6 +59,7 @@ type RolloutLine = {
 export class TranscriptContextService {
   private watches = new Map<string, Watch>()
   private callbacks = new Set<(info: ContextInfo) => void>()
+  private usageCallbacks = new Set<(usage: AgentUsageUpdate) => void>()
 
   /** 同じタスクの tail があれば止めてから、ファイルの先頭から読み直す */
   watch(taskId: string, filePath: string): void {
@@ -51,6 +72,7 @@ export class TranscriptContextService {
       timer: setInterval(() => this.read(taskId, w), POLL_INTERVAL_MS),
       reading: false,
       dirty: false,
+      usage: { closedMs: 0, changed: false },
     }
     this.watches.set(taskId, w)
     this.read(taskId, w)
@@ -71,6 +93,11 @@ export class TranscriptContextService {
   onContextUpdate(cb: (info: ContextInfo) => void): () => void {
     this.callbacks.add(cb)
     return () => this.callbacks.delete(cb)
+  }
+
+  onUsage(cb: (usage: AgentUsageUpdate) => void): () => void {
+    this.usageCallbacks.add(cb)
+    return () => this.usageCallbacks.delete(cb)
   }
 
   private ensureWatcher(taskId: string, w: Watch): void {
@@ -105,6 +132,7 @@ export class TranscriptContextService {
       w.offset = 0
       w.decoder = new StringDecoder('utf8')
       w.partial = ''
+      w.usage = { closedMs: 0, changed: false }
     }
     if (size === w.offset) return
 
@@ -128,6 +156,9 @@ export class TranscriptContextService {
         if (w.dirty || w.offset < size) {
           w.dirty = false
           this.read(taskId, w)
+        } else {
+          // 読み途中の値を流すと、頭から読み直したときに累計が一時的に小さく見えるため、末尾まで読んでから流す
+          this.emitUsage(taskId, w)
         }
       })
     })
@@ -156,7 +187,76 @@ export class TranscriptContextService {
     }
   }
 
+  private emitUsage(taskId: string, w: Watch): void {
+    const u = w.usage
+    if (!u.changed) return
+    u.changed = false
+    const openMs = u.turnStart != null && u.lastTs != null ? Math.max(0, u.lastTs - u.turnStart) : 0
+    const usage: AgentUsageUpdate = {
+      taskId,
+      agent: 'codex',
+      sessionKey: w.path,
+      model: u.model,
+      // Codex の rollout には金額が無い。トークン数だけ残して「未計測」と表示する
+      costUsd: null,
+      activeMs: u.closedMs + openMs,
+      inputTokens: u.inputTokens ?? null,
+      outputTokens: u.outputTokens ?? null,
+      resetAware: false,
+    }
+    for (const cb of [...this.usageCallbacks]) {
+      try {
+        cb(usage)
+      } catch (e) {
+        console.error('[TranscriptContextService] usage callback failed:', e)
+      }
+    }
+  }
+
+  /** ターンの開始・終了とモデルを拾って、実行時間を積み上げる */
+  private trackTurn(w: Watch, line: string): void {
+    const u = w.usage
+    const tsMatch = /"timestamp":"([^"]+)"/.exec(line.slice(0, 120))
+    const ts = tsMatch ? Date.parse(tsMatch[1]) : NaN
+    if (!Number.isNaN(ts) && u.turnStart != null) {
+      u.lastTs = ts
+      u.changed = true
+    }
+    const isStart = line.includes('"task_started"')
+    const isEnd = line.includes('"task_complete"') || line.includes('"turn_aborted"')
+    const isContext = line.includes('"turn_context"')
+    if (!isStart && !isEnd && !isContext) return
+    let parsed: RolloutLine
+    try {
+      parsed = JSON.parse(line) as RolloutLine
+    } catch {
+      return
+    }
+    if (parsed.type === 'turn_context') {
+      if (parsed.payload?.model && parsed.payload.model !== u.model) {
+        u.model = parsed.payload.model
+        u.changed = true
+      }
+      return
+    }
+    if (parsed.type !== 'event_msg' || Number.isNaN(ts)) return
+    const kind = parsed.payload?.type
+    if (kind === 'task_started') {
+      // 終わりが記録されないまま次のターンが始まったら、最後に見た行までを数える
+      if (u.turnStart != null) u.closedMs += Math.max(0, (u.lastTs ?? u.turnStart) - u.turnStart)
+      u.turnStart = ts
+      u.lastTs = ts
+      u.changed = true
+    } else if ((kind === 'task_complete' || kind === 'turn_aborted') && u.turnStart != null) {
+      u.closedMs += Math.max(0, ts - u.turnStart)
+      u.turnStart = undefined
+      u.lastTs = undefined
+      u.changed = true
+    }
+  }
+
   private parseLine(taskId: string, w: Watch, line: string): ContextInfo | null {
+    this.trackTurn(w, line)
     // token_count / task_started 以外は JSON.parse しない（巨大な response_item 行が多いため）
     if (!line.includes('"token_count"') && !line.includes('"task_started"')) return null
     let parsed: RolloutLine
@@ -172,6 +272,12 @@ export class TranscriptContextService {
       return null
     }
     if (payload.type !== 'token_count' || !payload.info) return null
+    const totalUsage = payload.info.total_token_usage
+    if (totalUsage) {
+      w.usage.inputTokens = totalUsage.input_tokens
+      w.usage.outputTokens = totalUsage.output_tokens
+      w.usage.changed = true
+    }
     // total_token_usage はセッション全体の累計なので使わない。
     // 直近ターンの last_token_usage.total_tokens（input + output。cached は input に含まれる）が
     // 次のターンでコンテキストに載る量になる
