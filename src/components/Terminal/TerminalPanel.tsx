@@ -15,6 +15,17 @@ type TerminalEntry = {
   opened: boolean
 }
 
+/**
+ * 最下部へスクロールし、DOM のスクロール位置も xterm の内部状態に揃える。
+ * コンテナを DOM から外す・非表示にすると scrollTop やスクロール領域の高さだけがずれる。
+ * 内部位置がすでに最下部だと scrollToBottom() は何もせず、ずれが残るため、
+ * 一度先頭へ動かして xterm に同期させる（描画は次フレームなのでちらつかない）。
+ */
+function syncScrollToBottom(terminal: Terminal): void {
+  terminal.scrollToTop()
+  terminal.scrollToBottom()
+}
+
 export default function TerminalPanel() {
   const isOpen = useTerminalStore((s) => s.isOpen)
   const activeTaskId = useTerminalStore((s) => s.activeTaskId)
@@ -114,7 +125,7 @@ export default function TerminalPanel() {
     requestAnimationFrame(() => {
       try {
         entry.fitAddon.fit()
-        entry.terminal.scrollToBottom()
+        syncScrollToBottom(entry.terminal)
         window.api.terminal.resize(activeTaskId, entry.terminal.cols, entry.terminal.rows).catch(() => {})
         setPanelDimensions(entry.terminal.cols, entry.terminal.rows)
         entry.terminal.focus()
@@ -143,7 +154,7 @@ export default function TerminalPanel() {
       try {
         entry.fitAddon.fit()
         entry.terminal.refresh(0, entry.terminal.rows - 1)
-        entry.terminal.scrollToBottom()
+        syncScrollToBottom(entry.terminal)
         window.api.terminal.resize(activeTaskId, entry.terminal.cols, entry.terminal.rows).catch(() => {})
       } catch {
         // ignore
@@ -231,7 +242,7 @@ export default function TerminalPanel() {
         try {
           entry.fitAddon.fit()
           entry.terminal.refresh(0, entry.terminal.rows - 1)
-          entry.terminal.scrollToBottom()
+          syncScrollToBottom(entry.terminal)
           window.api.terminal.resize(tid, entry.terminal.cols, entry.terminal.rows).catch(() => {})
         } catch {
           // ignore
