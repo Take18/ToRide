@@ -59,6 +59,7 @@ electron/
     ipc/
       tasks.ts / terminal.ts / git.ts / claude.ts / devServer.ts / github.ts / notifications.ts / agents.ts
     utils/path.ts         # パスユーティリティ
+    utils/terminalInput.ts # PTY への書き込みから人の入力と書きかけを見分ける
   preload/index.ts        # contextBridge でwindow.api公開
 src/
   types/

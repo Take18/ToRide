@@ -1,5 +1,7 @@
 import { execFileSync } from 'child_process'
 import * as pty from 'node-pty'
+import type { AgentActivity } from '../agents/types'
+import { DraftTracker, stripTerminalReports } from '../utils/terminalInput'
 
 export type TerminalDataCallback = (data: string) => void
 
@@ -13,6 +15,8 @@ export class TerminalService {
   private killTimers: Set<NodeJS.Timeout> = new Set()
   // 最後に入力を書き込んだ時刻（TaskMessageService が「Stop のあと誰も入力していないか」を見るのに使う）
   private lastWriteAt: Map<string, number> = new Map()
+  private drafts: Map<string, DraftTracker> = new Map()
+  private activityProbe: ((taskId: string) => AgentActivity | null) | null = null
 
   start(taskId: string, workdir: string, cols = 120, rows = 30, extraEnv?: Record<string, string>): void {
     if (this.sessions.has(taskId)) {
@@ -37,6 +41,7 @@ export class TerminalService {
     this.sessions.set(taskId, ptyProcess)
     // 起動も入力として数える。前のセッションの Stop hook の時刻で、起動中の新セッションを入力待ちと誤認しないように
     this.lastWriteAt.set(taskId, Date.now())
+    this.drafts.set(taskId, new DraftTracker())
 
     ptyProcess.onData((data) => {
       const listeners = this.dataListeners.get(taskId)
@@ -52,6 +57,7 @@ export class TerminalService {
         this.sessions.delete(taskId)
         this.dataListeners.delete(taskId)
         this.lastWriteAt.delete(taskId)
+        this.drafts.delete(taskId)
       }
     })
   }
@@ -65,9 +71,24 @@ export class TerminalService {
     if (!session) {
       throw new Error(`No terminal session for task: ${taskId}`)
     }
+    // マウスの移動やフォーカスの通知も PTY に流れてくるが、入力ではないので数えない
+    const input = stripTerminalReports(data)
+    if (input) {
+      // キーがダイアログに渡ると状態が変わるので、書き込む前に見る
+      this.drafts.get(taskId)?.feed(input, this.activityProbe?.(taskId) ?? null)
+      this.lastWriteAt.set(taskId, Date.now())
+    }
     session.write(data)
-    // フォーカスの通知（xterm が送る ESC [ I / ESC [ O）は入力ではないので数えない
-    if (data !== '\x1b[I' && data !== '\x1b[O') this.lastWriteAt.set(taskId, Date.now())
+  }
+
+  /** エージェントの状態を調べる関数を登録する（ダイアログでのキー操作を書きかけと数えないため） */
+  setActivityProbe(probe: (taskId: string) => AgentActivity | null): void {
+    this.activityProbe = probe
+  }
+
+  /** 入力欄に書きかけが残っていそうか */
+  hasDraft(taskId: string): boolean {
+    return this.drafts.get(taskId)?.hasDraft ?? false
   }
 
   getLastWriteAt(taskId: string): number {
@@ -94,6 +115,7 @@ export class TerminalService {
     this.sessions.delete(taskId)
     this.dataListeners.delete(taskId)
     this.lastWriteAt.delete(taskId)
+    this.drafts.delete(taskId)
 
     if (immediate) {
       this.signal([...descendants, rootPid], 'SIGKILL')

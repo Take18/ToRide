@@ -70,7 +70,11 @@
 - **タスク間メッセージの届け方**: `send_to_task` はどの経路でも「相手の今のターンが終わってから届く」形にそろえている。ターンの途中に PTY へ書き込むと、承認待ちや `AskUserQuestion` の画面に Enter が届いて誤って確定させるため。届け方は `AgentProvider.queueMessage` の有無で切り替える
   - Codex は `codex queue --thread <sessionId>` で積む。作業中なら今のターンのあとに処理され、入力欄の書きかけも消えない。閉じたセッションにも積めて resume したときに処理される（0.154.0 で実測）。止めたタスクに届くのを防ぐため、宛先は doing に限る
   - Claude は `TaskMessageService` の受信箱にためる。Stop hook が `/task-done` に `deliver: true` で POST してきたら、受信箱の中身を `{"decision":"block","reason":...}` で返す。claude は止まらずに reason を受けて次のターンへ進む（2026-10 の Claude Code で実測）。このときは実際には止まっていないので、完了通知やローテーションの idle 検知の購読者は呼ばない
-  - 入力待ちの Claude には Stop hook がもう来ない。Stop hook のあと誰も入力していなければ（`TerminalService.getLastWriteAt`）入力待ちとみなし、`read_messages` を呼ばせる1行の合図を送る。本文を直接書かないのは、長い本文は TUI が `[Pasted text ...]` に畳んでエコーを確かめられないため。合図の末尾に ASCII の目印を置き、エコーを確かめてから Enter を送る。合図のターンで読まれなくても、そのターンの Stop hook で本文が渡る
+  - 入力待ちの Claude には Stop hook がもう来ないので、`read_messages` を呼ばせる1行の合図を送る。入力待ちかどうかは `AgentProvider.getActivity` で調べる。Claude は `~/.claude/sessions/<pid>.json` の `status` に `idle` / `busy` / `waiting`（ダイアログの表示中）/ `shell`（入力待ちで、バックグラウンドのコマンドが動いている）を書く（2.1.358 で実測。公開仕様ではない）。ファイルを読めないときだけ、Stop hook のあと誰も入力していないこと（`TerminalService.getLastWriteAt`）から推測する
+  - Stop hook の時刻だけで判定しないのは、入力待ちを見落とすため。fullscreen の TUI はマウスの移動も PTY に送らせるので、ターミナルの上をマウスが通っただけで「入力があった」と数えていた。中断したときと再開した直後も、Stop hook が来ないまま入力待ちになる。マウスとフォーカスの通知、端末の応答は `stripTerminalReports` で除いてから数える
+  - 受信箱に残りがある間は、2秒おきに入力待ちになったかを調べる。合図は合計3回まで送り、それでも読まれなければ通知する
+  - 入力欄に書きかけがありそうなとき（`DraftTracker`）は合図を送らない。書きかけの後ろに合図が付き、まとめて送信されるため。返答が始まる前に中断すると、送ったプロンプトが入力欄に戻るので、これも書きかけとして扱う。30秒たっても届けられなければ通知する
+  - 本文を直接書かないのは、長い本文は TUI が `[Pasted text ...]` に畳んでエコーを確かめられないため。合図の末尾に ASCII の目印を置き、エコーを確かめてから Enter を送る。確かめられず、入力待ちのままなら、合図を Ctrl+U で消してやり直す。Ctrl+U は折り返した1行分しか消さないので、続けて送る。合図のターンで読まれなくても、そのターンの Stop hook で本文が渡る
   - 承認待ちや `AskUserQuestion` の表示中は Stop hook が来ないので、入力待ちとはみなさず受信箱で待たせる
   - 合図と Stop hook の reason には「書かれている依頼に従って対応してください」と書く。「読んでください」だけだと、Claude は `read_messages` の結果を別タスクからのお願いとして扱い、読んで要約するだけで実行しなかった（Haiku で実測）。Codex は `codex queue` の本文をユーザー入力として受け取るので、そのまま従う
   - 本文の末尾に返信方法を書いているため、Codex は「Reply」を `send_to_task` での返信と解釈して送り返してくることがある。往復を止める仕組みは持っていない

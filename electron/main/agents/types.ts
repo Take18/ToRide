@@ -85,10 +85,24 @@ export interface AgentProvider {
    */
   queueMessage?(sessionId: string, text: string): Promise<{ ok: true } | { ok: false; reason: string }>
   /**
+   * 実行中のセッションの状態を返す。分からなければ null（呼び出し側は Stop hook の時刻から推測する）。
+   * キー入力のたびに呼ばれるので軽くしておくこと
+   */
+  getActivity?(session: SessionLocator): AgentActivity | null
+  /**
    * セッションの記録ファイルから最後のアシスタント発言（テキストのみ。ツール呼び出しや思考は除く）を読む（get_task_latest_message）。
    * まだ発言が無ければ null。記録ファイルが見つからないなど読めないときは理由を返す
    */
   readLatestAssistantMessage?(session: TranscriptLocation): Promise<LatestAssistantMessageResult>
+}
+
+/** idle: 入力待ち / busy: ターンの途中 / waiting: 承認待ちなどのダイアログを表示中 */
+export type AgentActivity = 'idle' | 'busy' | 'waiting'
+
+export type SessionLocator = {
+  /** エージェントを起動したログインシェルの PID */
+  shellPid: number
+  sessionId?: string
 }
 
 export type TranscriptLocation = {
