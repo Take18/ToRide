@@ -17,7 +17,9 @@ import type {
   AgentId,
   AgentInfo,
   CodexStatus,
-  CodexTrustResult
+  CodexTrustResult,
+  InitiativeReport,
+  ReportLinkTarget
 } from '../../src/types/ipc'
 
 const api = {
@@ -222,6 +224,13 @@ const api = {
       ipcRenderer.on('navigation:goto', listener)
       return () => ipcRenderer.removeListener('navigation:goto', listener)
     }
+  },
+
+  report: {
+    get: (): Promise<InitiativeReport[]> => ipcRenderer.invoke('report:get'),
+    openWindow: (): Promise<void> => ipcRenderer.invoke('report:open-window'),
+    linkTargets: (excludeId?: string): Promise<ReportLinkTarget[]> =>
+      ipcRenderer.invoke('report:link-targets', excludeId)
   }
 }
 
