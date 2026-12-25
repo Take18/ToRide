@@ -34,7 +34,7 @@ export type McpUserNotification = {
 
 const NOTIFY_LEVELS: NotifyLevel[] = ['info', 'question', 'warning']
 
-const NOTIFICATION_CATEGORIES: NotificationCategory[] = ['context', 'rotation', 'devserver', 'mcp', 'session']
+const NOTIFICATION_CATEGORIES: NotificationCategory[] = ['context', 'rotation', 'devserver', 'mcp', 'session', 'question']
 
 /** list_notifications の既定件数と上限。履歴の保持上限（200）に合わせる */
 const DEFAULT_NOTIFICATION_LIMIT = 20
@@ -508,7 +508,7 @@ export class McpServerService {
           {
             name: 'list_notifications',
             description:
-              'アプリの通知履歴を新しい順に返す。記録対象はコンテキスト警告（context）・ローテーション（rotation）・開発サーバーの異常終了（devserver）・notify_user（mcp）・起動プロンプトの注入待ち（session）。' +
+              'アプリの通知履歴を新しい順に返す。記録対象はコンテキスト警告（context）・ローテーション（rotation）・開発サーバーの異常終了（devserver）・notify_user（mcp）・起動プロンプトの注入待ち（session）・AskUserQuestion の回答待ち（question）。' +
               'タスク完了の通知は履歴に残らない。呼び出しても既読にはならない。' +
               `既定では ${DEFAULT_NOTIFICATION_LIMIT} 件まで返す（最大 ${MAX_NOTIFICATION_LIMIT} 件）`,
             inputSchema: {

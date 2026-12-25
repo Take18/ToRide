@@ -10,6 +10,7 @@ const CATEGORY_LABEL: Record<NotificationCategory, string> = {
   devserver: 'Dev Server',
   mcp: 'MCP',
   session: 'セッション',
+  question: '質問',
 }
 
 const LEVEL_DOT: Record<NotificationLevel, string> = {
