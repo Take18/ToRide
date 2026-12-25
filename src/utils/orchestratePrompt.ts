@@ -1,3 +1,11 @@
+// サブタスクのエージェントとモデルの振り分け表。オーケストレーターと秘書の指示で共用する
+export const AGENT_MODEL_TABLE = `| agent / model | 任せるタスク |
+|---|---|
+| codex（model は省略） | 仕様がはっきりした実装タスク |
+| claude / opus | 設計、要件が曖昧な相談、複数ファイルにまたがる実装、原因不明のバグ調査、重要な PR のレビュー |
+| claude / sonnet | 仕様が決まった小さめの修正、lint・型エラー修正、テスト追加、Storybook 生成、文章の推敲、調べもの |
+| claude / haiku | Slack 監視・GitHub 監視などの定期監視（Slack 監視には Slack MCP が要り、Codex には無いため、監視は Claude に揃える） |`
+
 // orchestrate タスクの既定システムプロンプト。
 // main（起動時の注入）と renderer（設定画面の placeholder）の両方で使うため src 側に置く
 export const DEFAULT_ORCHESTRATE_SYSTEM_PROMPT = `あなたはタスクオーケストレーターです。ToRide MCPツールを使ってミッションを自律的に実行してください。
@@ -28,12 +36,7 @@ export const DEFAULT_ORCHESTRATE_SYSTEM_PROMPT = `あなたはタスクオーケ
 ## エージェントとモデルの選び方
 Claude の利用枠には限りがあるため、サブタスクごとに実行エージェント（create_task の agent）とモデル（start_task の model）を選ぶ。
 
-| agent / model | 任せるタスク |
-|---|---|
-| codex（model は省略） | 仕様がはっきりした実装タスク |
-| claude / opus | 設計、要件が曖昧な相談、複数ファイルにまたがる実装、原因不明のバグ調査、重要な PR のレビュー |
-| claude / sonnet | 仕様が決まった小さめの修正、lint・型エラー修正、テスト追加、Storybook 生成、文章の推敲、調べもの |
-| claude / haiku | Slack 監視・GitHub 監視などの定期監視（Slack 監視には Slack MCP が要り、Codex には無いため、監視は Claude に揃える） |
+${AGENT_MODEL_TABLE}
 
 - 完了条件を1文で書けるタスクは sonnet か codex にする。書けないタスクだけ opus にする
 - Slack・Notion・Linear などの MCP や、take-voice・yomiyasu などの Claude のスキルを使うタスクは codex に回さない。Codex にはこれらが無いので claude を選ぶ

@@ -6,8 +6,9 @@ import TaskCard from '../components/TaskCard/TaskCard'
 import TaskForm from '../components/TaskForm/TaskForm'
 import Toast from '../components/Common/Toast'
 import { useTerminalStore } from '../stores/terminalStore'
+import { SECRETARY_SESSION_ID } from '../utils/secretary'
 import type { TaskStatus, RuntimeTask } from '../types/task'
-import type { RepoConfig, LaunchMode, ResidentOrchestratorConfig, AgentInfo } from '../types/ipc'
+import type { RepoConfig, LaunchMode, AgentInfo } from '../types/ipc'
 
 const COLUMNS: { status: TaskStatus; label: string; borderColor: string }[] = [
   { status: 'will_do', label: '未実行', borderColor: 'border-t-gray-500' },
@@ -24,8 +25,7 @@ export default function DashboardPage() {
   // モデル一覧はエージェントに従属するため、エージェントごとに持つ
   const [modelsByAgent, setModelsByAgent] = useState<Record<string, string[]>>({})
   const [prSyncing, setPrSyncing] = useState(false)
-  const [residentOrchestrator, setResidentOrchestrator] = useState<ResidentOrchestratorConfig | undefined>(undefined)
-  const [orchestratorBooting, setOrchestratorBooting] = useState(false)
+  const [secretaryOpening, setSecretaryOpening] = useState(false)
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   const fetchTasks = useTaskStore((s) => s.fetchTasks)
   const filteredTasks = useTaskStore((s) => s.filteredTasks)
@@ -95,7 +95,6 @@ export default function DashboardPage() {
     fetchTasks()
     window.api.settings.get().then((s) => {
       setRepos(s.repos ?? [])
-      setResidentOrchestrator(s.residentOrchestrator)
       if (s.useDangerouslySkipPermissions) setSettingsLaunchMode('bypass')
       else if (s.useAutoMode) setSettingsLaunchMode('auto')
       else setSettingsLaunchMode('normal')
@@ -130,42 +129,16 @@ export default function DashboardPage() {
     return repo.panes.some((p) => !occupiedPaneKeys.has(`${repo.id}:${p.id}`))
   }
 
-  // ボタンの隣に出す「どこに立つか」。設定画面には repoId を出さないので、ここで確認できるようにする。
-  // 未設定のまま押せると意図しないリポジトリに立ってそのまま起動してしまうため、その場合はボタンを止める
-  const orchestrator = useMemo(() => {
-    if (!residentOrchestrator?.repoId) {
-      return { label: '設定画面で起票先のリポジトリを選んでください', ready: false }
-    }
-    const repo = repos.find((r) => r.id === residentOrchestrator.repoId)
-    if (!repo) {
-      return { label: `リポジトリ「${residentOrchestrator.repoId}」が設定に見つかりません`, ready: false }
-    }
-    return { label: `${repo.name}（${repo.id}）に起票します`, ready: true }
-  }, [residentOrchestrator, repos])
-
-  const handleBootOrchestrator = async () => {
-    setOrchestratorBooting(true)
+  const handleOpenSecretary = async () => {
+    setSecretaryOpening(true)
     try {
-      const result = await window.api.residentOrchestrator.runNow()
-      if (result.result === 'created') {
-        setToast({
-          message: result.started
-            ? `「${result.title}」を起票して起動しました`
-            : `「${result.title}」を起票しました`,
-          type: 'success'
-        })
-      } else if (result.result === 'skipped') {
-        setToast({ message: `見送りました: ${result.message}`, type: 'success' })
-      } else if (result.result === 'start-failed') {
-        setToast({ message: `起票しましたが起動に失敗しました: ${result.message}`, type: 'error' })
-      } else {
-        setToast({ message: result.message, type: 'error' })
-      }
-      fetchTasks()
+      const { panelCols, panelRows, openTerminal } = useTerminalStore.getState()
+      await window.api.secretary.open(panelCols, panelRows)
+      openTerminal(SECRETARY_SESSION_ID)
     } catch (e) {
-      setToast({ message: `エラー: ${(e as Error).message}`, type: 'error' })
+      setToast({ message: `秘書を起動できませんでした: ${(e as Error).message}`, type: 'error' })
     } finally {
-      setOrchestratorBooting(false)
+      setSecretaryOpening(false)
     }
   }
 
@@ -184,10 +157,8 @@ export default function DashboardPage() {
         onNewTask={() => { setEditingTask(null); setFormOpen(true) }}
         onSyncPRs={handleSyncPRs}
         prSyncing={prSyncing}
-        onBootOrchestrator={handleBootOrchestrator}
-        orchestratorTarget={orchestrator.label}
-        orchestratorReady={orchestrator.ready}
-        orchestratorBooting={orchestratorBooting}
+        onOpenSecretary={handleOpenSecretary}
+        secretaryOpening={secretaryOpening}
       />
 
       <div className="flex flex-1 overflow-hidden">

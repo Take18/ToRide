@@ -19,7 +19,7 @@
 | `agentDefaults` | タスクタイプ別の既定エージェント。`defaultAgentId` より優先 |
 | `rotationDefaults` | セッションローテーションのグローバル既定値（enabled / threshold / handoffPath / bootPrompt）。タスク側が未指定のキーだけフォールバック |
 | `rotationHandoffInstruction` | handoffを書かせる指示文のテンプレート（変数: `{used}` `{handoffPath}`） |
-| `residentOrchestrator` | 常駐オーケストレータの内容（repoId / title / prompt は設定画面にUIあり。autoStart / rotation は設定のみ。title・prompt・rotation.bootPromptで `{date}` を展開）。`rotation.enabled` は無視され常に true |
+| `secretary` | 秘書セッションの設定（agent / model / instructions）。agent の既定は `claude`、model の既定は Claude なら `sonnet`、Codex なら Codex 側の既定。instructions は秘書の指示書の末尾に足す |
 | `notificationsEnabled` | デスクトップ通知の有効/無効（デフォルトtrue） |
 | `stopHookPort` | ローカルHTTPサーバーのポート（デフォルト39457） |
 | `pluginSettings` | チケットプラグイン設定（暗号化フィールドはsafeStorage管理） |

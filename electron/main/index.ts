@@ -27,14 +27,14 @@ import { registerAgentHandlers } from './ipc/agents'
 import { SlashCommandService } from './services/SlashCommandService'
 import { McpHookService } from './services/McpHookService'
 import { SessionRotationService } from './services/SessionRotationService'
-import { ResidentOrchestratorService } from './services/ResidentOrchestratorService'
+import { SecretaryService } from './services/SecretaryService'
 import { importImages, deleteImages } from './services/ImageStore'
 import { PluginRegistry } from './plugins/PluginRegistry'
 import { PLUGIN_CATALOG } from './plugins/catalog'
 import { registerTaskHandlers } from './ipc/tasks'
 import { registerTerminalHandlers } from './ipc/terminal'
 import { registerGitHandlers } from './ipc/git'
-import { registerClaudeHandlers, createStartTaskFn } from './ipc/claude'
+import { registerClaudeHandlers, createStartTaskFn, resolveLaunchMode } from './ipc/claude'
 import { registerDevServerHandlers } from './ipc/devServer'
 import { registerGitHubHandlers, syncReviewPRs } from './ipc/github'
 import { registerTicketHandlers } from './ipc/ticket'
@@ -42,6 +42,7 @@ import { registerNotificationHandlers } from './ipc/notifications'
 import { NotificationService } from './services/NotificationService'
 import { UsageService } from './services/UsageService'
 import type { AgentId, AppSettings } from '../../src/types/ipc'
+import { SECRETARY_SESSION_ID } from '../../src/utils/secretary'
 
 // GUIアプリとして起動した場合のベースラインPATH拡張（シェルプロファイルが読まれないため）
 process.env.PATH = `/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${process.env.PATH || ''}`
@@ -117,6 +118,9 @@ function getSettings(): AppSettings {
     const hasWrikeToken = !!(raw.pluginSettings as Record<string, Record<string, string>> | undefined)?.wrike?.accessToken
     raw.enabledPlugins = hasWrikeToken ? ['wrike'] : []
   }
+
+  // 廃止した常駐オーケストレータの設定を落とす
+  delete raw.residentOrchestrator
 
   const settings = raw as AppSettings
 
@@ -364,8 +368,14 @@ app.whenReady().then(() => {
     listTasks: () => taskService.list(),
     listArchived: () => taskService.listArchived(),
   })
+  let secretaryService: SecretaryService | null = null
   const recordUsage = (usage: Parameters<UsageService['record']>[0]): void => {
     try {
+      // 秘書はタスクではないのでレポートには載せない。/clear で変わったセッションIDだけ拾う
+      if (usage.taskId === SECRETARY_SESSION_ID) {
+        secretaryService?.recordSession(usage.sessionKey)
+        return
+      }
       usageService.record(usage)
     } catch (err) {
       console.error('[usageService] record failed:', err)
@@ -402,6 +412,10 @@ app.whenReady().then(() => {
   const agentSessionService = new AgentSessionService(localHttpServer)
   agentSessionService.onSession(({ taskId, sessionId, transcriptPath }) => {
     try {
+      if (taskId === SECRETARY_SESSION_ID) {
+        secretaryService?.recordSession(sessionId, transcriptPath)
+        return
+      }
       const task = taskService.list().find((t) => t.id === taskId)
       if (!task) return
       const { capabilities } = agentRegistry.get(task.agent)
@@ -418,6 +432,26 @@ app.whenReady().then(() => {
       console.error('[agentSessionService] session save failed:', err)
     }
   })
+  secretaryService = new SecretaryService({
+    db,
+    claudeService,
+    terminalService,
+    agentRegistry,
+    getSettings,
+    resolveLaunchMode: (settings) => resolveLaunchMode(undefined, false, settings),
+    isClaudeMcpInstalled: () => mcpHookService.getStatus().installed,
+    sendData: (event) => {
+      const win = getWindow()
+      if (win && !win.isDestroyed()) win.webContents.send('terminal:data', event)
+    },
+    sendReset: (taskId) => getWindow()?.webContents.send('terminal:reset', taskId),
+  })
+  ipcMain.handle('secretary:open', (_, { cols, rows }: { cols?: number; rows?: number }) =>
+    secretaryService?.open(cols, rows)
+  )
+  ipcMain.handle('secretary:restart', (_, { cols, rows }: { cols?: number; rows?: number }) =>
+    secretaryService?.restart(cols, rows)
+  )
   const startTaskDeps = {
     claudeService,
     taskService,
@@ -457,6 +491,8 @@ app.whenReady().then(() => {
   // コンテキスト使用量を DB とレンダラーに流す。起動のたびに購読すると再起動・再開のたびに
   // 購読が積み上がり、同じ更新が回数分だけ DB 書き込みとレンダラー送信を繰り返すため、ここで1本だけ持つ
   claudeService.onContextUpdate((info) => {
+    // 秘書はタスクではないので保存先の行がない
+    if (info.taskId === SECRETARY_SESSION_ID) return
     taskService.update(info.taskId, { contextUsed: info.used, contextLimit: info.limit })
     const win = getWindow()
     if (win && !win.isDestroyed()) win.webContents.send('claude:context-update', info)
@@ -599,15 +635,6 @@ app.whenReady().then(() => {
       }
     }
   }, 60_000)
-
-  // ダッシュボードの「常駐オーケストレータを立てる」ボタン
-  const residentOrchestratorService = new ResidentOrchestratorService({
-    taskService,
-    getSettings,
-    startTask: startTaskFn,
-    notifyTasksUpdated: () => getWindow()?.webContents.send('tasks:updated'),
-  })
-  ipcMain.handle('residentOrchestrator:run-now', () => residentOrchestratorService.runNow())
 
   // Settings handlers
   ipcMain.handle('settings:get', async () => {

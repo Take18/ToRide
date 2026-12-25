@@ -302,6 +302,16 @@ Claude Code のセッション内から直接タスクを作成・参照・更�
 
 Claude Code のプロンプトから「タスク作成して」と指示するだけでダッシュボードにタスクが追加されます。
 
+### 秘書
+
+単発タスクの起票と起動を会話で頼めるセッションです。登録済みの全リポジトリを1つのセッションで担当します。
+
+1. 設定画面から MCP サーバーをインストールする（Claude で動かす場合）
+2. ダッシュボード上部の「秘書」ボタンを押す
+3. 右側のパネルで「my-app のログイン画面の誤字を直しておいて」のように頼む
+
+秘書はリポジトリやモデルを選んでタスクを起票し、そのまま起動します。進行中のタスクの状況、判断待ちの質問への回答、実行中のタスクへの伝言も頼めます。パネルを閉じても会話は残り、「新しい会話」を押すと最初からやり直せます。
+
 ### アーカイブ
 
 完了タスクをアーカイブしてダッシュボードを整理。「一括アーカイブ」ボタンで done 列のタスクをまとめてアーカイブできます（フィルタ適用中は表示中のタスクのみ対象）。`/archive` 画面で過去のタスクを参照・削除。
@@ -456,6 +466,7 @@ cp settings.example.json my-settings.json
 | `useAutoMode` | `boolean` | `claude --permission-mode auto` で起動（デフォルト `false`） |
 | `promptTemplates` | `object` | タスクタイプ別の初期プロンプトテンプレート |
 | `orchestrateSystemPrompt` | `string` | orchestrate タスク起動時に付与するシステムプロンプト（未設定時はデフォルト） |
+| `secretary` | `object` | 秘書のエージェント（`agent`、デフォルト `claude`）、モデル（`model`、Claude のデフォルトは `sonnet`）、追加の指示（`instructions`） |
 | `notificationsEnabled` | `boolean` | デスクトップ通知の有効/無効（デフォルト `true`） |
 | `stopHookPort` | `number` | ローカル HTTP サーバーのポート（デフォルト `39457`） |
 | `extraPaths` | `string[]` | 子プロセス（git hooks 等）に追加する PATH エントリ |

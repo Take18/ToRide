@@ -39,7 +39,7 @@ electron/
       ModelListService.ts # /v1/models からのモデル一覧取得
       SlashCommandService.ts # スラッシュコマンド・スキルの列挙（補完候補）
       McpHookService.ts   # ~/.claude/settings.json のmcpServers自動管理
-      ResidentOrchestratorService.ts # 常駐オーケストレータの起票・起動
+      SecretaryService.ts # 秘書セッションの起動・再開・指示書の書き出し
       AgentSessionService.ts # /agent-session エンドポイント（Codex の SessionStart hook からセッションIDを受け取る）
       CodexConfigService.ts # ~/.codex/config.toml の trust_level 読み書き
       DismissedPrService.ts # レビュー依頼PRのdismiss・URL正規化
@@ -68,6 +68,8 @@ src/
     window.d.ts           # window.api の型宣言
   utils/
     agent.ts              # 既定エージェントの解決（resolveDefaultAgent）・未対応機能の一覧
+    orchestratePrompt.ts  # オーケストレーターのシステムプロンプト・エージェントとモデルの選び方の表
+    secretary.ts          # 秘書の識別子・エージェントとモデルの解決・指示書の文面
   stores/
     taskStore.ts          # Zustand (tasks, filteredTasks, CRUD actions)
     terminalStore.ts      # Zustand (isOpen, activeTaskId)
@@ -79,6 +81,7 @@ src/
     FilterBar/            # 検索・タイプフィルタ・新規タスクボタン
     NotificationBell/     # 通知履歴のベルアイコン・一覧パネル
     PaneStatusSidebar/    # ペイン状態・開発サーバー起動停止
+    SecretarySettings/    # 設定画面の秘書セクション
     TaskCard/             # タスクカード (PRStatusBadge含む)
     TaskForm/             # タスク作成・編集モーダル
     Terminal/             # xterm.jsターミナルパネル

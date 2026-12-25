@@ -33,7 +33,7 @@ function buildOrchestratePrompt(taskId: string, systemPrompt: string, mission?: 
   return mission ? `${fullPrompt}\n\n---\n\nミッション:\n${mission}` : fullPrompt
 }
 
-function resolveLaunchMode(override: LaunchMode | undefined, isResearch: boolean, settings: AppSettings): LaunchMode {
+export function resolveLaunchMode(override: LaunchMode | undefined, isResearch: boolean, settings: AppSettings): LaunchMode {
   if (override) return override
   if (isResearch) return 'plan'
   if (settings.useDangerouslySkipPermissions) return 'bypass'
