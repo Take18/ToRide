@@ -13,7 +13,9 @@
 - **再起動時クリーンアップ**: 起動直後にdoing→will_do変換 + task_runtimeテーブル全削除
 - **pane占有判定**: 同一リポジトリ内のみに限定（別リポジトリの同名paneは除外）
 - **orchestrateのpane非占有**: orchestrateタスクは `pane` を空文字にして起動し、ペイン占有判定の対象外（workdirはリポジトリ先頭ペインのパスを借用）
-- **residentOrchestrator は永続状態を持たない**: 人がボタンを押したときだけ動くので、日付スタンプでの打ち切りは不要（判断はタスク一覧だけで完結する）
+- **秘書はタスクにしない**: ボード・ペイン・レポート・完了処理の対象にしないため、`tasks` に行を作らず、タスクIDの代わりに `SECRETARY_SESSION_ID`（`'secretary'`）を PTY と `TORIDE_TASK_ID` に使う。タスクの起動経路 `createStartTaskFn` も通さない。hook や statusline から届く更新はこのIDで分岐し、`taskService.update()` に渡さない
+- **秘書の役割は指示書で渡す**: 起動プロンプトで渡すと、そのために1ターン分のトークンを使う。作業ディレクトリの `CLAUDE.md` / `AGENTS.md` に書けば、会話の再開や圧縮のあとも指示が残る
+- **秘書の再開判定**: エージェントとセッションIDは `app_settings` の `secretary_state` に保存する。一度も会話していないセッションは記録がなく再開に失敗するので、`readLatestAssistantMessage` で応答が見つかったときだけ再開する。エージェントの設定を変えたときも新しく起動する
 - **`task_runtime` の upsert**: 起動時に `DELETE FROM task_runtime` するため既存タスクの行が消える。`TaskService.update()` は runtime 更新前に `INSERT OR IGNORE` で行を作る（無いと pid / contextUsed 等の UPDATE が全て空振りする）
 
 ## GitHub・チケット・認証情報

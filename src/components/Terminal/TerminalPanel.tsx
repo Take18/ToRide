@@ -6,6 +6,9 @@ import { SerializeAddon } from '@xterm/addon-serialize'
 import '@xterm/xterm/css/xterm.css'
 import { useTerminalStore, clampPanelWidth } from '../../stores/terminalStore'
 import { useTaskStore } from '../../stores/taskStore'
+import ConfirmDialog from '../Common/ConfirmDialog'
+import Toast from '../Common/Toast'
+import { SECRETARY_SESSION_ID, secretaryErrorMessage } from '../../utils/secretary'
 
 type TerminalEntry = {
   terminal: Terminal
@@ -37,6 +40,24 @@ export default function TerminalPanel() {
 
   const tasks = useTaskStore((s) => s.tasks)
   const activeTask = activeTaskId ? tasks.find((t) => t.id === activeTaskId) : null
+  const isSecretary = activeTaskId === SECRETARY_SESSION_ID
+  const [confirmingRestart, setConfirmingRestart] = useState(false)
+  const [restarting, setRestarting] = useState(false)
+  const [restartError, setRestartError] = useState<string | null>(null)
+
+  const restartSecretary = async () => {
+    setConfirmingRestart(false)
+    setRestarting(true)
+    try {
+      const { panelCols, panelRows } = useTerminalStore.getState()
+      await window.api.secretary.restart(panelCols, panelRows)
+      terminalsRef.current.get(SECRETARY_SESSION_ID)?.terminal.focus()
+    } catch (e) {
+      setRestartError(`新しい会話を始められませんでした: ${secretaryErrorMessage(e)}`)
+    } finally {
+      setRestarting(false)
+    }
+  }
 
   // ターミナルコンテンツを表示するpanelコンテナ
   const panelContainerRef = useRef<HTMLDivElement>(null)
@@ -317,12 +338,23 @@ export default function TerminalPanel() {
           <div className="text-sm font-medium text-white truncate">
             {activeTask
               ? activeTask.title
+              : isSecretary
+              ? '秘書'
               : devServerLogKey
               ? devServerLogKey.slice(devServerLogKey.indexOf(':') + 1)
               : '—'}
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {isSecretary && (
+            <button
+              onClick={() => setConfirmingRestart(true)}
+              disabled={restarting}
+              className="px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-xs text-gray-300 disabled:opacity-50"
+            >
+              {restarting ? '起動中...' : '新しい会話'}
+            </button>
+          )}
           <span className="text-xs text-gray-600">Ctrl+`</span>
           <button
             onClick={closeTerminal}
@@ -356,6 +388,15 @@ export default function TerminalPanel() {
           <DevServerLogView logKey={devServerLogKey} />
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmingRestart}
+        title="新しい会話を始めますか？"
+        message="今の秘書との会話を閉じます。起動済みのタスクには影響しません。"
+        onConfirm={restartSecretary}
+        onCancel={() => setConfirmingRestart(false)}
+      />
+      {restartError && <Toast message={restartError} type="error" onClose={() => setRestartError(null)} />}
     </div>
   )
 }

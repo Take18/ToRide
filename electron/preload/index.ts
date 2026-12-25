@@ -9,7 +9,6 @@ import type {
   LaunchMode,
   ClaudeModel,
   RotationStatus,
-  ResidentOrchestratorRunResult,
   SlashCommandList,
   NavigationPayload,
   NotificationRecord,
@@ -185,8 +184,9 @@ const api = {
     rotateNow: (taskId: string): Promise<void> =>
       ipcRenderer.invoke('rotation:rotate-now', taskId),
   },
-  residentOrchestrator: {
-    runNow: (): Promise<ResidentOrchestratorRunResult> => ipcRenderer.invoke('residentOrchestrator:run-now'),
+  secretary: {
+    open: (cols?: number, rows?: number): Promise<void> => ipcRenderer.invoke('secretary:open', { cols, rows }),
+    restart: (cols?: number, rows?: number): Promise<void> => ipcRenderer.invoke('secretary:restart', { cols, rows }),
   },
   mcp: {
     status: (): Promise<{ installed: boolean; url: string }> =>

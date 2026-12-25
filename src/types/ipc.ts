@@ -160,29 +160,15 @@ export type AppSettings = {
   // handoff を書かせる指示文のテンプレート（未設定時はデフォルト）
   // 変数: {used} {handoffPath}
   rotationHandoffInstruction?: string
-  // ダッシュボードから立てる orchestrate タスクの内容
-  residentOrchestrator?: ResidentOrchestratorConfig
+  secretary?: SecretaryConfig
 }
 
-// ダッシュボードの「常駐オーケストレータを立てる」ボタンで起票するタスクの設定。
-// 画面に出すのは title と prompt だけで、repoId / rotation / autoStart は設定ファイル側の項目
-export type ResidentOrchestratorConfig = {
-  repoId?: string     // 起票先のリポジトリ。重複チェックのスコープでもある（未設定なら先頭のリポジトリ）
-  title?: string      // 変数: {date}（YYYY-MM-DD）。既定「常駐オーケストレータ {date}」
-  prompt?: string     // 変数: {date}
-  autoStart?: boolean // 既定 true。false にすると起票だけして起動しない
-  // 起票するタスクに載せるセッションローテーション設定。
-  // rotationDefaults（全タスクに効くグローバル既定値）とは別で、このタスクにだけ効く。
-  // enabled は無視され常に true になる（常駐オーケストレータは長時間走る前提のため）
-  rotation?: Omit<RotationConfig, 'history'>
+// 秘書セッションの設定。起動モードはタスクと同じ設定（useAutoMode など）に従う
+export type SecretaryConfig = {
+  agent?: AgentId        // 未設定は claude
+  model?: ClaudeModel    // 未設定なら Claude は sonnet、Codex は Codex 側の既定
+  instructions?: string  // 既定の指示の末尾に足す指示
 }
-
-// 「常駐オーケストレータを立てる」ボタン（residentOrchestrator:run-now）の結果
-export type ResidentOrchestratorRunResult =
-  | { result: 'created'; taskId: string; title: string; started: boolean }
-  | { result: 'skipped'; message: string }
-  | { result: 'start-failed'; taskId: string; title: string; message: string }
-  | { result: 'error'; message: string }
 
 // セッションローテーションの現在状態
 export type RotationStatus = {
@@ -358,7 +344,8 @@ export type IpcChannels = {
   // Settings
   'settings:get': [void, AppSettings]
   'settings:set': [Partial<AppSettings>, void]
-  'residentOrchestrator:run-now': [void, ResidentOrchestratorRunResult]
+  'secretary:open': [{ cols?: number; rows?: number }, void]
+  'secretary:restart': [{ cols?: number; rows?: number }, void]
   'settings:export': [void, boolean]
   'settings:import': [void, AppSettings | null]
 
@@ -535,8 +522,9 @@ export type WindowApi = {
     status: (taskId: string) => Promise<RotationStatus | null>
     rotateNow: (taskId: string) => Promise<void>
   }
-  residentOrchestrator: {
-    runNow: () => Promise<ResidentOrchestratorRunResult>
+  secretary: {
+    open: (cols?: number, rows?: number) => Promise<void>
+    restart: (cols?: number, rows?: number) => Promise<void>
   }
   mcp: {
     status: () => Promise<{ installed: boolean; url: string }>

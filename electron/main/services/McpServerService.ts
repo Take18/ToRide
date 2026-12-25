@@ -190,6 +190,11 @@ export class McpServerService {
                   description:
                     'WrikeチケットURL（type が feat/bugfix の場合は必須）。会話やミッションにチケットURLが含まれていれば必ず設定し、不明な場合は空のまま作成せずユーザーに確認すること',
                 },
+                no_ticket: {
+                  type: 'boolean',
+                  description:
+                    'チケットのない feat/bugfix を作るときだけ true にする。ticket の必須チェックを外す。チケットの有無が不明なだけのときは使わない',
+                },
                 prompt: {
                   type: 'string',
                   description:
@@ -613,20 +618,26 @@ export class McpServerService {
               return { content: [{ type: 'text' as const, text: JSON.stringify(repos, null, 2) }] }
             }
             case 'create_task': {
-              const { type, title, status, pane, ...rest } = args as {
+              const { type, title, status, pane, no_ticket, ...rest } = args as {
                 type: Task['type']
                 title: string
                 status?: Task['status']
                 pane?: string
+                no_ticket?: boolean
                 [key: string]: unknown
               }
               if (type !== 'chore' && type !== 'orchestrate' && !rest.repoId) {
                 throw new Error('repoId is required for non-chore tasks. Use list_repos to get valid repo IDs.')
               }
               if ((type === 'feat' || type === 'bugfix') && !rest.ticket) {
-                throw new Error(
-                  'ticket is required for feat/bugfix tasks. Provide the Wrike ticket URL, or ask the user for it if unknown.'
-                )
+                if (no_ticket !== true) {
+                  throw new Error(
+                    'ticket is required for feat/bugfix tasks. Provide the Wrike ticket URL, or ask the user for it if unknown. ' +
+                      'Set no_ticket: true only when the task has no ticket.'
+                  )
+                }
+                // キーごと無いと、テンプレートの {ticket} が展開されずに残る
+                rest.ticket = ''
               }
               if (rest.agent !== undefined && rest.agent !== 'claude' && rest.agent !== 'codex') {
                 throw new Error(`Unknown agent: ${String(rest.agent)}. Use claude or codex.`)

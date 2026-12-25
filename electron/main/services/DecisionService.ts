@@ -91,7 +91,7 @@ const validateOptions = (value: unknown): DecisionOption[] | undefined => {
 /**
  * オーケストレーターがユーザーに出す判断待ちの質問（MCP の ask_user / list_pending_decisions /
  * answer_decision / resolve_decision）を保存する。
- * 常駐オーケストレーターはディレクトリ単位のメモリでは運用を共有できないため、ToRide の DB に持たせる。
+ * 質問したオーケストレーター以外（秘書や Claude Desktop）からも一覧・回答できるよう、ToRide の DB に持たせる。
  */
 export class DecisionService {
   constructor(private db: Database.Database) {}

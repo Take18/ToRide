@@ -83,6 +83,7 @@
   - `start_task` は `launchMode` パラメータで起動モードを指定可能
   - `update_task` は `title` / `status` / `prompt` / `depends_on` / `rotation` を部分更新できる
   - `list_tasks` と `list_pending_decisions` と `list_notifications` には `annotations.readOnlyHint: true` を付けている。付けないと Claude Desktop が呼び出しのたびに確認を出し、アーティファクトの定期更新が止まる
+  - `create_task` で feat / bugfix を起票するには `ticket` が要る。チケットのない作業は `no_ticket: true` を渡すと起票できる
   - `create_task` / `list_tasks` / `update_task` / `start_task` のレスポンスは要約のみ（`summarizeTask()`）。`list_tasks` は `id` で1件に絞れ、プロンプト本文は `include_prompt: true` のときだけ含まれる
   - `list_dev_servers` は workdir・実行中タスク情報に加えて直近の終了情報（`lastExitCode` / `lastExitSignal` / `lastExitedAt` / `lastExitReason` / `lastExitMessage`）を含めて返却
   - `get_dev_server_log` は開発サーバーの stdout/stderr を返す（既定は末尾100行・最大1000行、`grep` で行フィルタ可）。停止後もログは残るため異常終了の原因調査に使える
@@ -103,7 +104,7 @@
 
 タスク作成時にエージェントとして Codex を選んだタスクを、Claude のタスクと同じ操作で起動・完了検知・再開できる。セッションローテーションも Claude と同じ条件で動く。
 
-- **エージェントの選択**: タスクフォームで選ぶ（編集も可）。既定は設定の `agentDefaults[type]` → `defaultAgentId` → `claude` の順に引く。MCP の `create_task` は `agent` を受け取り、PR 自動同期と常駐オーケストレータも同じ既定値で起票する
+- **エージェントの選択**: タスクフォームで選ぶ（編集も可）。既定は設定の `agentDefaults[type]` → `defaultAgentId` → `claude` の順に引く。MCP の `create_task` は `agent` を受け取り、PR 自動同期も同じ既定値で起票する
 - **起動ボタン**: モードとモデルの候補をタスクのエージェントに合わせる。Codex のモデルは `codex debug models` の `visibility: "list"` の slug で、取れなければ候補なし（既定モデルで起動）
 - **起動モード**: normal は `-s workspace-write -a on-request`、auto は `--approve-for-me`、bypass は `--dangerously-bypass-approvals-and-sandbox`。plan は引数なしで起動し、起動後に `/plan` を送って切り替えてから本文を送る
 - **ターミナル履歴**: `--no-alt-screen` で通常の画面バッファに描画し、パネルを閉じていた間の出力も後からスクロールできるようにする
@@ -146,7 +147,7 @@
 
 ## セッションローテーション
 
-auto-compact は「圧縮結果がまた履歴に積まれて底が上がる」ため、**compact ではなくセッションを作り直して引き継ぐ**方式。長時間走るタスク（常駐オーケストレータ・長い実タスク）向けの opt-in 機能。
+auto-compact は「圧縮結果がまた履歴に積まれて底が上がる」ため、**compact ではなくセッションを作り直して引き継ぐ**方式。長時間走るタスク（オーケストレーター・長い実タスク）向けの opt-in 機能。
 
 - **閾値検知**: コンテキスト使用率が `threshold`（既定60%）に到達したら開始
 - **handoff 指示**: 引き継ぎファイルを書かせる指示をPTYに送信。指示文には「ローテーション」という語を使わず、*終了する / 会話履歴は渡らない / このファイルだけが渡る*を平文で明示する
@@ -160,19 +161,18 @@ auto-compact は「圧縮結果がまた履歴に積まれて底が上がる」�
 - **履歴**: `rotation.history` に回数・時刻・理由を記録。`{rotationCount}` として bootPrompt に展開
 - **Codex**: エコー検証の待ち時間・照合方法は Claude と同じ。Codex 0.154.0 で、200ms 後に handoff パスの末尾がエコーされること、`/model` のピッカー表示中は照合に失敗して保留になることを確かめた。指示文は bracketed paste で囲んで送る（`AgentProvider.pasteInput`）。そのまま書き込むと、本文中の改行が Enter として届き、ピッカーの選択を確定させてしまうため。Codex は長いペーストを `[Pasted Content N chars]` に畳むので、指示文を長くしすぎると照合に失敗して保留になる。新セッションのIDは起動前に決まらないので、SessionStart hook で届いたときに履歴の `toSessionId` に入れる。Codex の auto compact の既定の閾値はまだ確かめておらず、`model_auto_compact_token_limit` も渡していない。ローテーションの閾値より先に auto compact が走ると、ローテーションは発火しない
 
-## 常駐オーケストレータ（residentOrchestrator）
+## 秘書
 
-ダッシュボードの「常駐オーケストレータを立てる」ボタンで orchestrate タスクを1本起票して起動する（`ResidentOrchestratorService`）。
+登録済みの全リポジトリを担当する、ToRide に1つだけのセッション（`SecretaryService`）。単発タスクの起票と起動を会話で頼める。FilterBar の「秘書」ボタンを押すと右のターミナルパネルに開く。複数のタスクに分けて進める大きい依頼は、専用の orchestrate タスクを立てるよう提案する。
 
-- **発火は人がボタンを押したときだけ**。時刻での自動起票は持たない（平日判定をコードに持たせると祝日と有給で崩れるため、押す人に任せる）
-- **冪等性は既存タスクチェックのみ**: `repoId` 一致の orchestrate が `will_do` / `doing` にあれば起票せず `skipped` を返す。`done` は見ないので、完了させてからもう一度押せばまた立つ
-- **重複チェックのスコープを `repoId` 一致に限る**理由: 全 orchestrate を見ると、別リポジトリのオーケストレータが走っている間ずっと立てられなくなる
-- **設定画面に出すのは `repoId` / `title` / `prompt`**。`rotation` / `autoStart` は毎回変える値ではないので AppSettings 側だけに置く。ボタンの隣にも「どこに立つか」を1行出す
-- **`repoId` はフォールバックせずエラーにする**: 未設定・設定に無いIDのときは先頭のリポジトリや homedir に落とさない。意図しないリポジトリに立つと消す手間がかかるうえ、既定でそのまま起動まで進んでしまう。ボタン自体も disabled にして押す前に気づけるようにする
-- **rotation はタスク単位で載せる**: `rotationDefaults` はグローバル既定値なので、そこに書くと他リポジトリで走っている orchestrate にも効いてしまう。`rotation.bootPrompt` 省略時は `residentOrchestrator.prompt` を流用する
-- **ローテーションは常に有効**: 起票時に `rotation.enabled: true` を必ず載せる（設定の `rotation` が無い場合も、`enabled: false` が書かれている場合も上書きする）。長時間走る前提のタスクなので設定任せにはしない。rotation 有効時は 80/90% 通知が抑制されるため、設定漏れで無効のままだと「無音でコンテキストが埋まる」＝気づく手がかりが何も残らない状態になる
-- **`handoffPath` の解決**: `residentOrchestrator.rotation.handoffPath` → `rotationDefaults.handoffPath` → `~/.toride/handoff/orchestrator.md`（アプリ既定）。`rotationDefaults` に値があるときは起票時に**焼き込まず** `undefined` を載せて `SessionRotationService.resolveConfig` に引かせる（焼き込むと設定画面で変えても起票済みタスクに効かない）。どちらも空のときだけ既定パスを埋め、親ディレクトリを `mkdirSync` する。`handoffPath` が空だと `onContextUpdate` が無音で return するため、ここを空にしない責任は起票側が持つ
-- **ログ**: `[residentOrchestrator] created / skipped / start-failed`。見送りは正常系なので `console.log`。結果は押した人の画面にトーストで返るので、デスクトップ通知は出さない
+- **頼めること**: 単発タスクの起票と起動、状況のまとめ、判断待ちの質問への回答の取り次ぎ、実行中タスクへの伝言。操作には ToRide の MCP ツールを使う
+- **起票の進め方**: リポジトリ・タイプ・ブランチ名・エージェント・モデルを秘書が決め、確認を挟まずに起動する。聞き返すのは、対象リポジトリを絞れないときと、依頼の意味によって成果物が変わるときだけ
+- **起動と再開**: ボタンを押したときに起動する。前回の会話が残っていれば再開し、一度も会話していなければ新しく起動する。パネルの「新しい会話」を押すと、今の会話を閉じて起動し直す
+- **待機中の消費**: 起動時にプロンプトを送らず、監視や定期実行もしないよう指示しているので、話しかけるまでトークンを使わない
+- **役割の指示**: `~/.toride/secretary/` の `CLAUDE.md` と `AGENTS.md` に書く。起動のたびに上書きするので、指示を足すときは設定画面の「秘書」を使う
+- **エージェントとモデル**: 既定は Claude の `sonnet`。設定画面で変えられ、次の起動か「新しい会話」から反映される。起動モードはタスクと同じ設定（`useAutoMode` / `useDangerouslySkipPermissions`）に従う
+- **前提**: Claude で動かすには、設定画面で MCP サーバーをインストールしておく。未インストールなら起動せずにエラーを出す
+- **対象外**: タスクとして登録しないので、ボードに出ず、ペインも使わない。利用量はレポートに含まれない
 
 ## レポート
 
