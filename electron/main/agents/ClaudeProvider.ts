@@ -3,7 +3,8 @@ import type { LaunchMode } from '../../../src/types/ipc'
 import path from 'path'
 import { homedir } from 'os'
 import fs from 'fs'
-import type { AgentCapabilities, AgentCommand, AgentProvider, AgentReadiness, CommandSource, InjectStep, LatestAssistantMessage, LatestAssistantMessageResult, LaunchOptions, TranscriptLocation } from './types'
+import type { AgentActivity, AgentCapabilities, AgentCommand, AgentProvider, AgentReadiness, CommandSource, InjectStep, LatestAssistantMessage, LatestAssistantMessageResult, LaunchOptions, SessionLocator, TranscriptLocation } from './types'
+import { ClaudeSessionStatus } from './claudeSessionStatus'
 import { parseJsonLine, scanLinesBackward } from '../utils/transcript'
 
 const PROJECTS_DIR = path.join(homedir(), '.claude', 'projects')
@@ -68,6 +69,8 @@ export class ClaudeProvider implements AgentProvider {
     notice: 'フォルダの信頼確認が出ています。ターミナルで選ぶと、プロンプトを送信します',
   }
 
+  private sessionStatus = new ClaudeSessionStatus()
+
   constructor(private modelListService: ModelListService) {}
 
   async checkReady(): Promise<AgentReadiness> {
@@ -95,6 +98,10 @@ export class ClaudeProvider implements AgentProvider {
 
   listModels(): Promise<string[]> {
     return this.modelListService.listModels()
+  }
+
+  getActivity(session: SessionLocator): AgentActivity | null {
+    return this.sessionStatus.get(session)
   }
 
   async readLatestAssistantMessage({ sessionId, transcriptPath }: TranscriptLocation): Promise<LatestAssistantMessageResult> {
