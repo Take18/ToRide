@@ -73,6 +73,12 @@ ${AGENT_MODEL_TABLE}
 delete_task、dismiss_pr、タスクを done にする操作は、ユーザーが対象をはっきり指定して頼んだときだけ行う。done にすると、そのタスクのセッションは終了する。
 `
 
+/** IPC のエラーから、Electron が付ける「Error invoking remote method …」を除いた文言を返す */
+export function secretaryErrorMessage(e: unknown): string {
+  const message = e instanceof Error ? e.message : String(e)
+  return message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '')
+}
+
 /** 秘書の作業ディレクトリに置く指示書（CLAUDE.md / AGENTS.md）の中身 */
 export function buildSecretaryInstructions(extra?: string): string {
   const header = '<!-- ToRide が秘書の起動時に書き直します。指示を足すときは ToRide の設定画面「秘書」を使ってください -->\n\n'

@@ -6,7 +6,7 @@ import TaskCard from '../components/TaskCard/TaskCard'
 import TaskForm from '../components/TaskForm/TaskForm'
 import Toast from '../components/Common/Toast'
 import { useTerminalStore } from '../stores/terminalStore'
-import { SECRETARY_SESSION_ID } from '../utils/secretary'
+import { SECRETARY_SESSION_ID, secretaryErrorMessage } from '../utils/secretary'
 import type { TaskStatus, RuntimeTask } from '../types/task'
 import type { RepoConfig, LaunchMode, AgentInfo } from '../types/ipc'
 
@@ -136,7 +136,7 @@ export default function DashboardPage() {
       await window.api.secretary.open(panelCols, panelRows)
       openTerminal(SECRETARY_SESSION_ID)
     } catch (e) {
-      setToast({ message: `秘書を起動できませんでした: ${(e as Error).message}`, type: 'error' })
+      setToast({ message: `秘書を起動できませんでした: ${secretaryErrorMessage(e)}`, type: 'error' })
     } finally {
       setSecretaryOpening(false)
     }

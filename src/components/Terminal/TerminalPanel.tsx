@@ -8,7 +8,7 @@ import { useTerminalStore, clampPanelWidth } from '../../stores/terminalStore'
 import { useTaskStore } from '../../stores/taskStore'
 import ConfirmDialog from '../Common/ConfirmDialog'
 import Toast from '../Common/Toast'
-import { SECRETARY_SESSION_ID } from '../../utils/secretary'
+import { SECRETARY_SESSION_ID, secretaryErrorMessage } from '../../utils/secretary'
 
 type TerminalEntry = {
   terminal: Terminal
@@ -53,7 +53,7 @@ export default function TerminalPanel() {
       await window.api.secretary.restart(panelCols, panelRows)
       terminalsRef.current.get(SECRETARY_SESSION_ID)?.terminal.focus()
     } catch (e) {
-      setRestartError(`新しい会話を始められませんでした: ${(e as Error).message}`)
+      setRestartError(`新しい会話を始められませんでした: ${secretaryErrorMessage(e)}`)
     } finally {
       setRestarting(false)
     }
